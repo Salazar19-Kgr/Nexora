@@ -6,22 +6,28 @@
 <meta name="theme-color" content="#050907">
 <title>Recargar · NEXORA</title>
 <link rel="icon" href="/img/nexora-emblem.svg" type="image/svg+xml">
-<link rel="stylesheet" href="/css/nexora.css?v=41">
+<link rel="stylesheet" href="/css/nexora.css?v=42">
 </head>
 <body>
 <main class="wrap page narrow">
   <a class="back" href="/juegos"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-back"/></svg>Juegos</a>
   <header class="ghead"><div id="glogo"></div><div><h1 id="gname">Cargando…</h1><p class="muted" id="gcat"></p></div></header>
 
+  <section class="step" id="regstep" hidden>
+    <h2><span class="n">1</span>Elige tu región</h2>
+    <div class="reglist" id="reglist" role="radiogroup" aria-label="Región"></div>
+  </section>
+
   <section class="step">
-    <h2><span class="n">1</span>Elige tu paquete</h2>
+    <h2><span class="n" id="pkn">1</span><span id="pkt">Elige tu paquete</span></h2>
     <div class="cbar" id="cbar"></div>
     <div class="plist" id="plist" role="radiogroup" aria-label="Paquetes"></div>
   </section>
 
   <section class="step" id="step2" hidden>
-    <h2><span class="n">2</span>Datos de tu cuenta</h2>
-    <div class="card">
+    <h2><span class="n" id="s2n">2</span><span id="s2t">Datos de tu cuenta</span></h2>
+    <div class="card gnote" id="gnote" hidden><b>Recibes un código</b><p>Cuando se confirme tu pago, el código de tu gift card aparece en tu pedido y puedes copiarlo con un toque. No necesitas escribir ningún ID.</p></div>
+    <div class="card" id="acct">
       <label>ID de jugador<input id="player_id" maxlength="64" autocomplete="off" inputmode="numeric" placeholder="Ej: 123456789"></label>
       <label id="server_row" hidden>Servidor<input id="server" maxlength="64" autocomplete="off" placeholder="Ej: 2201"></label>
       <button class="btn ghost sm" type="button" id="chkid" hidden>Verificar mi ID</button>
@@ -56,9 +62,9 @@
   <button class="btn" id="buy" type="button">Recargar ahora</button>
 </div>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
-<script src="/js/countries.js?v=41"></script>
-<script src="/js/chrome.js?v=41"></script>
-<script src="/js/art.js?v=41"></script>
-<script src="/js/juego.js?v=41"></script>
+<script src="/js/countries.js?v=42"></script>
+<script src="/js/chrome.js?v=42"></script>
+<script src="/js/art.js?v=42"></script>
+<script src="/js/juego.js?v=42"></script>
 </body>
 </html>

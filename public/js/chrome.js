@@ -57,7 +57,7 @@
     '<nav class="links" aria-label="Principal">' +
     '<a href="/"' + on('/') + '>' + ic('home') + 'Inicio</a>' +
     '<a href="/juegos"' + ((path === '/juegos' || path === '/juego' || path === '/pago') ? ' class="on"' : '') + '>' + ic('gamepad') + 'Juegos</a>' +
-    '<a href="/ofertas"' + on('/ofertas') + '>' + ic('tag') + 'Ofertas</a>' +
+    '<a href="/giftcards"' + ((path === '/giftcards') ? ' class="on"' : '') + '>' + ic('gift') + 'Gift Cards</a>' +
     '<a id="navord" href="/pedidos"' + on('/pedidos') + '>' + ic('list') + 'Pedidos</a>' +
     '<a id="navacct" href="/login"' + ((path === '/cuenta' || path === '/ajustes') ? ' class="on"' : '') + '>' + ic('user') + 'Mi cuenta</a></nav>' +
     '<div class="actions"><a id="bell" class="circ bell" href="/pedidos" aria-label="Mis pedidos en curso" hidden>' + ic('bell') + '<b class="cnt" hidden></b></a><a id="userbtn" class="circ" href="/login" aria-label="Iniciar sesión">' + ic('user') + '</a></div></div></header>';
@@ -65,7 +65,7 @@
   var tabs = '<nav class="tabbar" aria-label="Navegación móvil">' +
     '<a href="/"' + on('/') + '>' + ic('home') + '<span>Inicio</span></a>' +
     '<a href="/juegos"' + ((path === '/juegos' || path === '/juego' || path === '/pago') ? ' class="on"' : '') + '>' + ic('gamepad') + '<span>Juegos</span></a>' +
-    '<a id="tabofe" href="/ofertas"' + on('/ofertas') + '>' + ic('tag') + '<span>Ofertas</span><i class="hot" hidden>HOT</i></a>' +
+    '<a id="tabgift" href="/giftcards"' + ((path === '/giftcards') ? ' class="on"' : '') + '>' + ic('gift') + '<span>Gift Cards</span></a>' +
     '<a id="tabord" href="/pedidos"' + on('/pedidos') + '>' + ic('list') + '<span>Pedidos</span></a>' +
     '<a id="tabacct" href="/login" class="' + ((path === '/login' || path === '/registro' || path === '/cuenta' || path === '/ajustes') ? 'on' : '') + '">' + ic('user') + '<span>Cuenta</span></a></nav>';
 
@@ -91,6 +91,18 @@
     document.body.insertAdjacentHTML('beforeend', footer + tabs);
   }
   window.NXI = { ic: ic, logo: logo, WA: WA };
+  // Aviso de mantenimiento (lo activa el admin). Las recargas se bloquean también en el servidor.
+  window.NXMaint = { on: false };
+  if (!ADMIN) fetch('/api/maintenance').then(function (r) { return r.ok ? r.json() : null; }).then(function (m) {
+    if (!m || !m.on) return;
+    window.NXMaint = m;
+    var bar = document.createElement('div'); bar.className = 'nxmaint'; bar.setAttribute('role', 'status');
+    var t = document.createElement('b'); t.textContent = 'Mantenimiento'; var p = document.createElement('span'); p.textContent = m.message || 'El equipo de KRYTON está haciendo modificaciones en el sistema.';
+    bar.append(t, p);
+    var hd = document.querySelector('header.topbar'); if (hd && hd.parentNode) hd.parentNode.insertBefore(bar, hd.nextSibling);
+    ['#buy', '#paybal', '#sendproof'].forEach(function (q) { var b = document.querySelector(q); if (b) b.disabled = true; });
+    document.dispatchEvent(new CustomEvent('nx-maint', { detail: m }));
+  }).catch(function () {});
   // Tema vigente (verdad del servidor). Todos los visitantes ven el mismo; "?tema=" solo sirve para previsualizar.
   var themeP = ADMIN ? Promise.resolve(null) : fetch('/api/theme').then(function (r) { return r.ok ? r.json() : null; }).catch(function () { return null; });
   function fx() { if (IS_ADM || root.dataset.theme !== 'navidad' || document.getElementById('nxfx')) return; var f = document.createElement('script'); f.id = 'nxfx'; f.src = '/js/fx.js'; f.defer = true; document.body.appendChild(f); }

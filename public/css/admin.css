@@ -254,3 +254,10 @@ body.isadmin .pe-z .chk{justify-content:flex-start}
 .pe-m{grid-column:2;text-align:right;font-size:.78rem;opacity:.8}
 .pe-m.ok{color:#6dff8a;opacity:1}.pe-m.warn{color:#ffd24a;opacity:1}.pe-m.bad{color:#ff6b6b;opacity:1}
 body.isadmin .pe-z .chk{width:auto;flex:1 1 150px}
+
+/* Mantenimiento y regiones */
+.maint textarea{width:100%;min-height:64px;margin:8px 0;padding:10px;border-radius:10px;border:1px solid var(--line,#1f3a29);background:var(--bg2,#08110c);color:inherit;font:inherit;resize:vertical}
+.maint.on{border-color:#f5b50a;box-shadow:0 0 0 1px #f5b50a inset}
+.maint .row{display:flex;gap:8px;flex-wrap:wrap;margin-top:6px}
+.adlg h3{margin:16px 0 4px;font-size:1rem}
+.adlg select[size]{width:100%;margin:6px 0}

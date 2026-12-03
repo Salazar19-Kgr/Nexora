@@ -38,7 +38,7 @@
     var t = document.createElement('div'); t.className = 'st-txt';
     var b = document.createElement('b'); b.textContent = (g.name || 'Juego') + ' · ' + ((order.products && order.products.name) || 'Paquete');
     var sm = document.createElement('small'); var pd = order.player_details || {};
-    sm.textContent = 'ID ' + (pd.player_id || '—') + (pd.server ? ' · Servidor ' + pd.server : '');
+    sm.textContent = g.kind === 'giftcard' ? 'Gift Card · recibes un código' : 'ID ' + (pd.player_id || '—') + (pd.server ? ' · Servidor ' + pd.server : '');
     t.append(b, sm);
     var p = document.createElement('div'); p.className = 'st-tot';
     var tb = document.createElement('b'); tb.textContent = usd(order.amount_usd);
@@ -77,6 +77,18 @@
     say('');
     if (st === 'awaiting_review') { status('clock', 'wait', 'Verificando tu pago', 'Recibimos tu comprobante. En cuanto confirmemos el pago, tu recarga se libera sola. Puedes cerrar esta página.', steps(1)); poll(); }
     else if (st === 'paid' || st === 'delivering') { status('check', 'ok', 'Pago confirmado', 'Estamos entregando tu recarga. Te avisaremos aquí mismo.', steps(2)); poll(); }
+    else if (st === 'completed' && order.delivery_items && order.delivery_items.length) {
+      var wrap = document.createElement('div'), box = document.createElement('div'); box.className = 'gcodes';
+      order.delivery_items.forEach(function (code) {
+        var row = document.createElement('div'); row.className = 'gcode';
+        var c = document.createElement('code'); c.textContent = code;
+        var cb = document.createElement('button'); cb.type = 'button'; cb.className = 'btn ghost sm'; cb.textContent = 'Copiar';
+        cb.addEventListener('click', function () { copy(code, cb); });
+        row.append(c, cb); box.append(row);
+      });
+      wrap.append(box, link('/giftcards', 'Comprar otra gift card'));
+      status('check', 'ok', '¡Tu gift card está lista!', 'Este es tu código. Guárdalo y no lo compartas: quien lo tenga puede canjearlo. También lo encuentras en Pedidos.', wrap);
+    }
     else if (st === 'completed') status('check', 'ok', '¡Recarga entregada!', 'Disfruta tus diamantes. Gracias por elegir NEXORA.', link('/juegos', 'Recargar otro juego'));
     else if (st === 'refunded') status('back', 'bad', 'Pedido reembolsado', 'Este pedido fue reembolsado. Si tienes dudas escríbenos a soporte.', link('/ajustes#soporte', 'Ir a soporte'));
     else if (st === 'disputed') status('clock', 'wait', 'Pedido en revisión', 'Estamos revisando este pedido con prioridad. Escríbenos si necesitas ayuda.', link('/ajustes#soporte', 'Ir a soporte'));

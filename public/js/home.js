@@ -104,7 +104,6 @@
   NXApi('/api/games').then(function (d) {
     var byRank = d.slice().sort(function (a, b) { return b.sold - a.sold || a.rank - b.rank; });
     drawCats(byRank); drawBest(byRank);
-    if (d.some(function (g) { return g.discount_pct > 0; })) { var h = document.querySelector('#tabofe .hot'); if (h) h.hidden = false; }
   }).catch(function () {
     $('#cats').replaceChildren(el('div', 'empty', 'No se pudo cargar el catálogo. Intenta de nuevo en unos minutos.'));
     $('#best').replaceChildren();

@@ -180,7 +180,7 @@
       }
       var body = h('div', null, cfg.note ? h('p', { class: 'note', text: cfg.note }) : null, cfg.toolbar ? cfg.toolbar(extra, state, draw) : null, list);
       draw();
-      show(cfg.title, cfg.desc, cfg.canWrite ? h('button', { class: 'btn sm', text: '+ Nuevo', onclick: function () { edit(null); } }) : null, body);
+      show(cfg.title, cfg.desc, cfg.canWrite && !cfg.noNew ? h('button', { class: 'btn sm', text: '+ Nuevo', onclick: function () { edit(null); } }) : null, body);
     }).catch(fail);
   }
 
@@ -193,16 +193,18 @@
   var CFG = {
     games: {
       name: 'games', title: 'Juegos', desc: 'Los juegos que se muestran en la tienda.', canWrite: false, newTitle: 'Agregar juego', editTitle: 'Editar juego', empty: 'Aún no hay juegos.',
+      filter: function (r) { return r.kind !== 'giftcard'; },
       values: function (r) { return Object.assign({}, r, { required_fields: (r.required_fields || []).join(',') }); },
       actions: function (r, ex, reload) {
         if (!has('catalog.write')) return null;
         return h('div', { class: 'aact wrap2' },
           h('button', { class: 'btn sm', text: 'Editar precios', onclick: function () { pricesEditor(r, reload); } }),
+          r.region_of ? null : h('button', { class: 'btn ghost sm', text: 'Regiones', onclick: function () { regionsDialog(r, reload); } }),
           h('button', { class: 'btn sm', text: r.icon_url ? 'Cambiar logo' : 'Subir logo', onclick: function () { pickLogo(r, reload); } }),
           h('button', { class: 'btn ghost sm', text: 'Importar de G2Bulk', onclick: function () { g2Dialog(r, reload); } }));
       },
       item: function (r) {
-        return { title: r.name, sub: r.category + ' · /' + r.slug + (r.icon_url ? ' · con logo' : ' · sin logo'), chips: ['Orden ' + r.sort_order, r.provider_game ? 'G2Bulk: ' + r.provider_game : null, 'Datos: ' + (r.required_fields || []).join(' + ')], badge: ES.pub[r.status] };
+        return { title: r.name, sub: r.category + ' · /' + r.slug + (r.icon_url ? ' · con logo' : ' · sin logo'), chips: [r.region_of ? 'Región: ' + (r.region_label || '—') : (r.region_label ? 'Principal: ' + r.region_label : null), 'Orden ' + r.sort_order, r.provider_game ? 'G2Bulk: ' + r.provider_game : null, 'Datos: ' + (r.required_fields || []).join(' + ')], badge: ES.pub[r.status] };
       },
       fields: function (row) {
         return [
@@ -899,6 +901,10 @@
         h('p', { text: todoN ? ('Tienes ' + todoN + (todoN === 1 ? ' cosa' : ' cosas') + ' por atender ahora mismo.') : 'Todo al día. Nada pendiente por ahora.' }),
         first ? h('a', { class: 'btn sm', href: '#' + first, text: 'Ir a lo pendiente' }) : null));
 
+      if (has('catalog.read')) {
+        var mslot = h('div', { style: 'margin-top:12px' }); root.append(mslot);
+        (function paintMaint() { api('maintenance').then(function (m) { mslot.replaceChildren(maintCard(m, paintMaint)); }).catch(function () {}); })();
+      }
       var todo = h('div', { class: 'todo', style: 'margin-top:12px' });
       [['comprobantes', 'Comprobantes', pend.proofs], ['recargas', 'Recargas de saldo', pend.topups], ['reembolsos', 'Reembolsos', pend.refunds], ['entregas', 'Entregas con problema', pend.deliveries]].forEach(function (x) {
         if (!allowed.some(function (a) { return a.id === x[0]; })) return;
@@ -1236,6 +1242,154 @@
     }).catch(function (e) { view.replaceChildren(h('p', { class: 'msg', text: e.message || 'No se pudo cargar. ¿Ya ejecutaste el SQL 0018?' })); });
   }
 
+
+  // ---------- Regiones de un juego (ej. Free Fire LATAM, Brazil, Global) ----------
+  function regionsDialog(game, reload) {
+    openDialog(function (dlg, close) {
+      var msg = h('p', { class: 'msg', role: 'status' });
+      var box = h('div', { class: 'alist' });
+      var sel = h('select', { 'aria-label': 'Región en G2Bulk' }, h('option', { value: '', text: 'Cargando regiones…' }));
+      var label = h('input', { maxlength: '40', placeholder: 'Ej: Brazil, Global, Indonesia', 'aria-label': 'Nombre de la región' });
+      var margin = h('input', { type: 'number', min: '0', max: '500', step: '1', value: '25', 'aria-label': 'Margen en porcentaje' });
+      var pub = h('input', { type: 'checkbox', checked: true });
+      var mine = h('input', { maxlength: '40', value: game.region_label || 'LATAM', 'aria-label': 'Nombre de la región principal' });
+      var games = [];
+      function stLabel(x) { return x.status === 'active' ? ['Visible', 'ok'] : x.status === 'paused' ? ['Pausada', 'wait'] : ['Borrador', 'wait']; }
+      function draw() {
+        box.replaceChildren();
+        var list = [game].concat(games.filter(function (g) { return g.region_of === game.id; }));
+        list.forEach(function (g) {
+          box.append(h('div', { class: 'arow' },
+            h('div', { class: 'ainfo' }, h('b', { text: (g.region_label || (g.id === game.id ? 'Principal' : g.name))}), h('small', { text: g.name + ' · G2Bulk: ' + (g.provider_game || 'sin conectar') })),
+            h('div', { class: 'aact wrap2' }, badge(stLabel(g)),
+              h('button', { class: 'btn sm', type: 'button', text: 'Precios', onclick: function () { close(); pricesEditor(g, reload); } }),
+              g.id !== game.id ? h('button', { class: 'btn ghost sm', type: 'button', text: g.status === 'active' ? 'Ocultar' : 'Publicar', onclick: function () {
+                api('games/' + g.id, { body: { status: g.status === 'active' ? 'paused' : 'active' } }).then(function () { toast('Listo'); g.status = g.status === 'active' ? 'paused' : 'active'; draw(); }).catch(function (e) { msg.textContent = e.message; });
+              } }) : null)));
+        });
+      }
+      api('games').then(function (r) { games = r; draw(); }).catch(function (e) { msg.textContent = e.message; });
+      api('provider/games').then(function (rows) {
+        sel.replaceChildren(h('option', { value: '', text: 'Elige la región de G2Bulk…' }));
+        rows.forEach(function (g) { sel.append(h('option', { value: g.code, text: g.name + ' (' + g.code + ')' })); });
+      }).catch(function (e) { msg.textContent = e.message; });
+      sel.addEventListener('change', function () { if (!label.value && sel.value) { var t = sel.options[sel.selectedIndex].text.replace(/\s*\(.*\)\s*$/, ''); var nm = t.replace(new RegExp('^' + game.name.replace(/[^a-z0-9]/gi, '.?') + '\\s*', 'i'), '').trim(); label.value = nm || ''; } });
+      dlg.append(h('h2', { text: 'Regiones · ' + game.name }),
+        h('p', { class: 'muted', text: 'El cliente elige su región en una tarjeta antes de ver los paquetes. Cada región tiene sus propios paquetes y precios.' }),
+        h('label', { text: 'Nombre de la región principal (este juego)' }),
+        h('div', { class: 'row' }, mine, h('button', { type: 'button', class: 'btn ghost sm', text: 'Guardar', onclick: function () {
+          api('games/' + game.id, { body: { region_label: mine.value.trim() || 'LATAM' } }).then(function () { game.region_label = mine.value.trim() || 'LATAM'; toast('Guardado'); draw(); }).catch(function (e) { msg.textContent = e.message; });
+        } })),
+        box,
+        h('h3', { text: 'Añadir una región' }),
+        h('label', { text: 'Región en G2Bulk' }), sel,
+        h('label', { text: 'Nombre que verá el cliente' }), label,
+        h('label', { text: 'Margen sobre el costo (%)' }), margin,
+        h('label', { class: 'chk' }, pub, ' Publicarla de una vez (si no, queda en borrador)'),
+        msg,
+        h('div', { class: 'row' },
+          h('button', { type: 'button', class: 'btn ghost', text: 'Cerrar', onclick: function () { close(); reload(); } }),
+          h('button', { type: 'button', class: 'btn', text: 'Añadir región', onclick: function (ev) {
+            if (!sel.value) { msg.textContent = 'Elige la región de G2Bulk.'; return; }
+            if (!label.value.trim()) { msg.textContent = 'Escribe el nombre de la región.'; return; }
+            ev.target.disabled = true; msg.textContent = 'Creando región y trayendo paquetes…';
+            api('provider/region', { body: { parent_id: game.id, game: sel.value, label: label.value.trim(), margin_pct: Number(margin.value), publish: pub.checked, parent_label: mine.value.trim() || 'LATAM' } }).then(function (r) {
+              toast('Región creada con ' + r.created + ' paquetes'); close(); reload();
+            }).catch(function (e) { ev.target.disabled = false; msg.textContent = e.message; });
+          } })));
+    });
+  }
+
+  // ---------- Gift Cards: traer una marca de G2Bulk con sus denominaciones ----------
+  function giftDialog(brand, reload) {
+    openDialog(function (dlg, close) {
+      var q = h('input', { type: 'search', placeholder: 'Buscar marca (Netflix, Steam, Google Play…)', 'aria-label': 'Buscar marca' });
+      var sel = h('select', { 'aria-label': 'Marca en G2Bulk', size: '6' }, h('option', { value: '', text: 'Cargando marcas…' }));
+      var margin = h('input', { type: 'number', min: '0', max: '500', step: '0.5', value: '8', 'aria-label': 'Margen en porcentaje' });
+      var pub = h('input', { type: 'checkbox' }), reprice = h('input', { type: 'checkbox' }), pauseM = h('input', { type: 'checkbox' });
+      var msg = h('p', { class: 'msg', role: 'status' });
+      var prev = h('div', { class: 'alist' });
+      var brands = [];
+      function fill() {
+        var t = q.value.trim().toLowerCase();
+        sel.replaceChildren();
+        brands.filter(function (b) { return !t || b.name.toLowerCase().indexOf(t) >= 0; }).slice(0, 200).forEach(function (b) { sel.append(h('option', { value: b.id, text: b.name })); });
+        if (brand && brand.provider_game) sel.value = brand.provider_game;
+      }
+      api('provider/giftcards').then(function (r) { brands = r; fill(); if (brand && sel.value) look(); }).catch(function (e) { msg.textContent = e.message; });
+      q.addEventListener('input', fill);
+      function look() {
+        if (!sel.value) return;
+        prev.replaceChildren(h('p', { class: 'muted', text: 'Leyendo productos…' }));
+        api('provider/giftcards/preview', { body: { category_id: Number(sel.value) } }).then(function (r) {
+          prev.replaceChildren(h('p', { class: 'muted small', text: r.products.length + ' productos (costo en USD)' }));
+          r.products.forEach(function (c) { prev.append(h('div', { class: 'arow' }, h('div', { class: 'ainfo' }, h('b', { text: c.name }), chips(['Costo $' + c.cost, c.stock === 0 ? 'Sin stock' : (c.stock != null ? 'Stock ' + c.stock : null)])))); });
+        }).catch(function (e) { prev.replaceChildren(); msg.textContent = e.message; });
+      }
+      sel.addEventListener('change', look);
+      dlg.append(h('h2', { text: brand ? 'Actualizar · ' + brand.name : 'Añadir marca de gift cards' }),
+        h('p', { class: 'muted', text: 'Trae las denominaciones y su costo desde G2Bulk. Las nuevas se crean con costo + margen. Los precios que ya editaste no cambian salvo que lo marques.' }),
+        h('label', { text: 'Marca' }), q, sel,
+        h('label', { text: 'Margen sobre el costo (%)' }), margin,
+        h('label', { class: 'chk' }, pub, ' Publicar la marca y las denominaciones nuevas (si no, quedan en borrador)'),
+        h('label', { class: 'chk' }, reprice, ' Recalcular también el precio de las que ya existen'),
+        h('label', { class: 'chk' }, pauseM, ' Pausar las que ya no están en G2Bulk'),
+        msg, prev,
+        h('div', { class: 'row' },
+          h('button', { type: 'button', class: 'btn ghost', text: 'Cerrar', onclick: close }),
+          h('button', { type: 'button', class: 'btn', text: 'Importar', onclick: function (ev) {
+            if (!sel.value) { msg.textContent = 'Elige una marca.'; return; }
+            ev.target.disabled = true; msg.textContent = 'Importando…';
+            api('provider/giftcards/import', { body: { category_id: Number(sel.value), margin_pct: Number(margin.value), publish: pub.checked, reprice: reprice.checked, pause_missing: pauseM.checked } }).then(function (r) {
+              toast((r.created_game ? 'Marca creada · ' : '') + 'nuevos ' + r.created + ' · actualizados ' + r.updated); close(); reload();
+            }).catch(function (e) { ev.target.disabled = false; msg.textContent = e.message; });
+          } })));
+    });
+  }
+
+  // ---------- Mantenimiento de recargas ----------
+  var DEF_MAINT = 'El equipo de KRYTON está haciendo modificaciones en el sistema. Las recargas vuelven en unos minutos.';
+  function maintCard(m, again) {
+    var canW = has('catalog.write');
+    var msg = h('textarea', { rows: '2', maxlength: '240', 'aria-label': 'Mensaje para los clientes' }); msg.value = m.message || DEF_MAINT;
+    var say = h('p', { class: 'msg', role: 'status' });
+    function save(on) {
+      say.textContent = '';
+      api('maintenance', { body: { on: on, message: msg.value } }).then(function () { toast(on ? 'Recargas en mantenimiento' : 'Recargas abiertas'); again(); }).catch(function (e) { say.textContent = e.message; });
+    }
+    return h('div', { class: 'card rise maint' + (m.on ? ' on' : '') },
+      h('h2', { text: m.on ? '🛠 Recargas en mantenimiento' : 'Mantenimiento de recargas' }),
+      h('p', { class: 'muted', text: m.on ? 'Los clientes ven el aviso y no pueden crear ni pagar pedidos nuevos. Los pedidos que ya están pagados se siguen entregando.' : 'Pon la tienda en pausa cuando vayas a hacer cambios. Los clientes verán este mensaje:' }),
+      canW ? msg : h('p', { text: m.message }),
+      canW ? h('div', { class: 'row' },
+        m.on ? h('button', { type: 'button', class: 'btn', text: 'Reabrir recargas', onclick: function () { save(false); } }) : h('button', { type: 'button', class: 'btn danger', text: 'Activar mantenimiento', onclick: function () { if (confirm('Los clientes no podrán hacer pedidos nuevos hasta que lo reabras. ¿Activar?')) save(true); } }),
+        m.on ? h('button', { type: 'button', class: 'btn ghost', text: 'Guardar mensaje', onclick: function () { save(true); } }) : null) : null,
+      say);
+  }
+  function viewMaint() {
+    view.replaceChildren(skeleton());
+    return api('maintenance').then(function (m) {
+      show('Mantenimiento', 'Un botón para pausar las recargas mientras haces cambios', null, h('div', null, maintCard(m, viewMaint)));
+    }).catch(fail);
+  }
+
+  CFG.giftcards = {
+    name: 'games', title: 'Gift Cards', desc: 'Marcas de tarjetas de regalo. Cada denominación es un paquete con su precio.', canWrite: false, noNew: true, newTitle: 'Gift Card', editTitle: 'Editar marca', empty: 'Aún no hay marcas. Usa “Añadir marca de G2Bulk”.',
+    filter: function (r) { return r.kind === 'giftcard'; },
+    values: CFG.games.values,
+    toolbar: function (ex, st, draw) { return has('catalog.write') ? h('div', { class: 'row', style: 'margin-bottom:10px' }, h('button', { class: 'btn sm', type: 'button', text: '+ Añadir marca de G2Bulk', onclick: function () { giftDialog(null, function () { manager(CFG.giftcards); }); } })) : null; },
+    actions: function (r, ex, reload) {
+      if (!has('catalog.write')) return null;
+      return h('div', { class: 'aact wrap2' },
+        h('button', { class: 'btn sm', text: 'Editar precios', onclick: function () { pricesEditor(r, reload); } }),
+        h('button', { class: 'btn ghost sm', text: 'Actualizar de G2Bulk', onclick: function () { giftDialog(r, reload); } }));
+    },
+    item: function (r) { return { title: r.name, sub: '/' + r.slug + (r.icon_url ? ' · con logo' : ' · sin logo'), chips: [r.provider_game ? 'G2Bulk #' + r.provider_game : null], badge: r.status === 'active' ? ['Visible', 'ok'] : r.status === 'paused' ? ['Pausada', 'wait'] : ['Borrador', 'wait'] }; },
+    fields: function (row) {
+      return CFG.games.fields(row).filter(function (f) { return ['name', 'slug', 'icon_url', 'status', 'sort_order'].indexOf(f.k) >= 0; });
+    }
+  };
+
   var SECTIONS = [
     { id: 'resumen', label: 'Resumen', icon: 'panel', perm: 'stats', go: viewStats },
     { id: 'pedidos', label: 'Pedidos', icon: 'list', perm: 'orders.read', go: viewOrders },
@@ -1244,6 +1398,8 @@
     { id: 'reembolsos', label: 'Reembolsos', icon: 'wallet', perm: 'payments.write', go: viewRefunds },
     { id: 'usuarios', label: 'Usuarios', icon: 'user', perm: 'users.read', go: viewUsers },
     { id: 'juegos', label: 'Juegos', icon: 'gamepad', perm: 'catalog.read', go: function () { CFG.games.canWrite = has('catalog.write'); return manager(CFG.games); } },
+    { id: 'giftcards', label: 'Gift Cards', icon: 'star', perm: 'catalog.read', go: function () { CFG.giftcards.canWrite = has('catalog.write'); return manager(CFG.giftcards); } },
+    { id: 'mantenimiento', label: 'Mantenimiento', icon: 'shield', perm: 'catalog.read', go: viewMaint },
     { id: 'precios', label: 'Precios', icon: 'wallet', perm: 'catalog.read', go: function () { CFG.products.canWrite = has('catalog.write'); return manager(CFG.products); } },
     { id: 'comprobantes', label: 'Comprobantes', icon: 'shield', perm: 'payments.write', go: viewProofs },
     { id: 'pagos', label: 'Métodos de pago', icon: 'wallet', perm: 'payments.write', go: function () { CFG.paymethods.canWrite = true; return manager(CFG.paymethods); } },

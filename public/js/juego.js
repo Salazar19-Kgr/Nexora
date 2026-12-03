@@ -16,18 +16,51 @@
   function fail(t) { $('#gname').textContent = 'Juego no disponible'; say(t); }
   if (!/^[a-z0-9-]{2,40}$/.test(slug)) { fail('Elige un juego desde la lista.'); return; }
 
-  NX.ready.then(function (o) {
-    token = o.session ? o.session.access_token : null;
-    var gc = guestCountry();
-    return NXApi('/api/games/' + slug + (!token && gc ? '?country=' + encodeURIComponent(gc) : ''), null, token);
-  }).then(function (d) {
+  var isGift = false;
+  function loadGame() {
+    return NX.ready.then(function (o) {
+      token = o.session ? o.session.access_token : null;
+      var gc = guestCountry();
+      return NXApi('/api/games/' + slug + (!token && gc ? '?country=' + encodeURIComponent(gc) : ''), null, token);
+    });
+  }
+  // Regiones (ej. Free Fire LATAM, Brazil, Global): tarjetas para elegir; al tocar una se cargan sus paquetes.
+  function drawRegions(d) {
+    var box = $('#reglist'), st = $('#regstep');
+    var rs = d.regions || [];
+    st.hidden = rs.length < 2;
+    $('#pkn').textContent = rs.length > 1 ? '2' : '1';
+    $('#s2n').textContent = rs.length > 1 ? '3' : '2';
+    box.replaceChildren();
+    rs.forEach(function (r) {
+      var b = document.createElement('button'); b.type = 'button'; b.className = 'regc' + (r.on ? ' on' : ''); b.setAttribute('role', 'radio'); b.setAttribute('aria-checked', r.on ? 'true' : 'false');
+      var t = document.createElement('b'); t.textContent = r.label;
+      b.append(NXArt.logo(d.game, 'sm'), t);
+      b.addEventListener('click', function () {
+        if (r.on || busy) return;
+        slug = r.slug; sel = null; $('#step2').hidden = true; $('#buybar').hidden = true;
+        try { history.replaceState(null, '', '/juego?g=' + encodeURIComponent(slug)); } catch (e) {}
+        loadGame().then(render).catch(function (e) { fail(e.message || 'No se pudo cargar la región.'); });
+      });
+      box.append(b);
+    });
+  }
+  loadGame().then(render).catch(function (e) { fail(e.status === 404 ? 'Este juego no existe o no está disponible.' : 'No se pudo cargar el juego. Intenta de nuevo.'); });
+
+  function render(d) {
     data = d; var g = d.game;
+    isGift = g.kind === 'giftcard';
+    drawRegions(d);
+    if (isGift) {
+      $('#acct').hidden = true; $('#gnote').hidden = false; $('#s2t').textContent = 'Tu pedido'; $('#buy').textContent = 'Comprar gift card';
+      var bk = document.querySelector('.back'); if (bk) { bk.href = '/giftcards'; bk.lastChild.textContent = 'Gift Cards'; }
+    }
     drawCountry(d);
     document.title = g.name + ' · NEXORA';
     $('#gname').textContent = g.name; $('#gcat').textContent = g.category || '';
     $('#glogo').replaceChildren(NXArt.logo(g, 'big'));
     $('#server_row').hidden = !(g.required_fields || []).includes('server');
-    var list = $('#plist'); list.replaceChildren();
+    var list = $('#plist'); list.replaceChildren(); sel = null;
     if (!d.country) { var e0 = document.createElement('div'); e0.className = 'empty'; e0.textContent = 'Elige tu país para ver los precios.'; list.append(e0); return; }
     if (!d.products.length) { var e = document.createElement('div'); e.className = 'empty'; e.textContent = 'Este juego aún no tiene paquetes disponibles en tu país.'; list.append(e); return; }
     d.products.forEach(function (p) {
@@ -35,11 +68,11 @@
       var nm = document.createElement('b'); nm.className = 'pn'; nm.textContent = p.name;
       var pr = document.createElement('span'); pr.className = 'pp'; pr.textContent = usd(p.price_usd);
       var sm = document.createElement('small'); sm.className = 'ps'; sm.textContent = d.rate ? '≈ ' + ves(p.price_usd, d.rate) : '';
-      b.append(NXArt.gem(), nm, pr, sm);
+      if (isGift) b.append(nm, pr, sm); else b.append(NXArt.gem(), nm, pr, sm);
       b.addEventListener('click', function () { choose(p, b); });
       list.append(b);
     });
-  }).catch(function (e) { fail(e.status === 404 ? 'Este juego no existe o no está disponible.' : 'No se pudo cargar el juego. Intenta de nuevo.'); });
+  }
 
   function drawCountry(d) {
     var box = $('#cbar'); box.replaceChildren();
@@ -105,14 +138,16 @@
 
   $('#buy').addEventListener('click', function () {
     if (busy || !sel) return;
+    if (window.NXMaint && NXMaint.on) { say(NXMaint.message || 'Estamos en mantenimiento. Intenta de nuevo en unos minutos.'); return; }
     var pid = $('#player_id').value.trim(), srv = $('#server').value.trim();
+    if (isGift) pid = 'giftcard';
     if (!pid) { say('Escribe tu ID de jugador.'); $('#player_id').focus(); return; }
-    if (!$('#server_row').hidden && !srv) { say('Escribe tu servidor.'); $('#server').focus(); return; }
+    if (!isGift && !$('#server_row').hidden && !srv) { say('Escribe tu servidor.'); $('#server').focus(); return; }
     NX.ready.then(function (o) {
       token = o.session ? o.session.access_token : null;
       if (!token) {
         var a = document.createElement('a'); a.href = '/login'; a.textContent = 'Inicia sesión'; a.style.color = 'var(--hi)'; a.style.textDecoration = 'underline';
-        var m = $('#msg'); m.className = 'msg'; m.replaceChildren(a, document.createTextNode(' para continuar con tu recarga.')); return;
+        var m = $('#msg'); m.className = 'msg'; m.replaceChildren(a, document.createTextNode(' para continuar con tu compra.')); return;
       }
       busy = true; $('#buy').disabled = true; say('Creando tu pedido…', true);
       NXApi('/api/orders', {

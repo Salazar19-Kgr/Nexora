@@ -127,17 +127,22 @@ async function readBody(request) {
 // Ventas redondeadas hacia abajo a un escalón ("50+"), para no exponer cifras exactas ni inventar nada.
 const SOLD_BANDS = [10000, 5000, 1000, 500, 100, 50, 10];
 const soldBand = (n) => SOLD_BANDS.find((b) => n >= b) || 0;
-async function listGames(env) {
+async function listGames(env, kind = "game") {
+  kind = kind === "giftcard" ? "giftcard" : "game";
   const [games, stats, prices] = await Promise.all([
-    sb(env, "games?status=eq.active&select=id,slug,name,category,description,icon_url,required_fields,created_at&order=sort_order.asc"),
+    sb(env, `games?status=eq.active&kind=eq.${kind}&select=id,slug,name,category,description,icon_url,required_fields,created_at,region_of&order=sort_order.asc`),
     rpc(env, "game_stats", {}).catch(() => []),
     sb(env, "products?status=eq.active&select=game_id,price_usd&limit=3000").catch(() => []),
   ]);
   const by = new Map((stats || []).map((r) => [r.game_id, r]));
+  const parentOf = new Map(games.filter((g) => g.region_of).map((g) => [g.id, g.region_of]));
   const low = new Map();
-  for (const r of prices || []) { const v = Number(r.price_usd); if (v > 0 && (!low.has(r.game_id) || v < low.get(r.game_id))) low.set(r.game_id, v); }
+  for (const r of prices || []) {
+    const v = Number(r.price_usd), gid = parentOf.get(r.game_id) || r.game_id; // el "desde" de un juego con regiones es el menor de todas sus regiones
+    if (v > 0 && (!low.has(gid) || v < low.get(gid))) low.set(gid, v);
+  }
   const fresh = Date.now() - 14 * 86400000;
-  return games.map(({ created_at, ...g }, i) => {
+  return games.filter((g) => !g.region_of).map(({ created_at, region_of, ...g }, i) => {
     const st = by.get(g.id) || {};
     return { ...g, rank: i, from_usd: low.get(g.id) || null, sold: soldBand(Number(st.sold) || 0), discount_pct: Math.min(Number(st.discount_pct) || 0, 90), is_new: new Date(created_at).getTime() > fresh };
   });
@@ -166,10 +171,14 @@ async function countryOf(env, request, url) {
 }
 
 async function gamePage(env, request, url, slug) {
-  const g = await sb(env, `games?slug=eq.${encodeURIComponent(slug)}&status=eq.active&select=id,slug,name,category,description,icon_url,required_fields`);
+  const g = await sb(env, `games?slug=eq.${encodeURIComponent(slug)}&status=eq.active&select=id,slug,name,category,description,icon_url,required_fields,kind,region_of,region_label`);
   if (!g.length) throw bad("Juego no encontrado.", 404);
+  // Regiones: el juego principal + sus regiones activas (ej. Free Fire LATAM, Brazil, Global).
+  const rootId = g[0].region_of || g[0].id;
+  const sib = await sb(env, `games?status=eq.active&or=(id.eq.${rootId},region_of.eq.${rootId})&select=id,slug,name,region_label,region_of&order=sort_order.asc,name.asc`);
+  const regions = sib.length > 1 ? sib.sort((a, b) => (a.region_of ? 1 : 0) - (b.region_of ? 1 : 0)).map((r) => ({ slug: r.slug, label: r.region_label || (r.region_of ? r.name : "Principal"), on: r.id === g[0].id })) : [];
   const { country, locked } = await countryOf(env, request, url);
-  if (!country) return json({ game: g[0], products: [], rate: null, country: null, locked, currency: null });
+  if (!country) return json({ game: g[0], regions, products: [], rate: null, country: null, locked, currency: null });
   const zone = zoneOf(country);
   const currency = LOCAL_CUR[zone];
   const [rows, rate] = await Promise.all([
@@ -180,7 +189,7 @@ async function gamePage(env, request, url, slug) {
     .map((p) => ({ id: p.id, name: p.name, price_usd: ((p.product_prices || []).find((x) => x.country === zone) || {}).price_usd }))
     .filter((p) => p.price_usd != null)
     .sort((a, b) => Number(a.price_usd) - Number(b.price_usd));
-  return json({ game: g[0], products, rate, country, zone, direct: zone !== "GL", locked, currency });
+  return json({ game: g[0], regions, products, rate, country, zone, direct: zone !== "GL", locked, currency });
 }
 
 
@@ -295,19 +304,64 @@ async function appearanceSave(env, ctx, body) {
   return json({ ...next, active: resolveTheme(next), now_local: localNow(next.schedule.tz) });
 }
 
+// ---------- Mantenimiento de recargas (botón del admin) ----------
+const MAINT_MSG = "El equipo de KRYTON está haciendo modificaciones en el sistema. Las recargas vuelven en unos minutos.";
+let maintCache = { at: 0, v: { on: false, message: MAINT_MSG } };
+async function loadMaintenance(env, fresh = false) {
+  if (!fresh && Date.now() - maintCache.at < 8000) return maintCache.v;
+  let v = { on: false, message: MAINT_MSG };
+  try {
+    const r = await sb(env, "site_settings?key=eq.maintenance&select=value", { service: true });
+    const x = r[0] && r[0].value;
+    if (x) v = { on: x.on === true, message: String(x.message || MAINT_MSG).slice(0, 240), since: x.since || null };
+  } catch (e) { /* sin la tabla site_settings no hay mantenimiento */ }
+  maintCache = { at: Date.now(), v };
+  return v;
+}
+async function assertOpen(env) {
+  const m = await loadMaintenance(env);
+  if (m.on) throw bad(m.message, 503);
+}
+async function publicMaintenance(env) {
+  const m = await loadMaintenance(env);
+  return new Response(JSON.stringify({ on: m.on, message: m.on ? m.message : "" }), { status: 200, headers: { "content-type": "application/json; charset=utf-8", "cache-control": "public, max-age=10" } });
+}
+async function maintenanceGet(env, ctx) {
+  need(ctx, "catalog.read");
+  return json(await loadMaintenance(env, true));
+}
+async function maintenanceSave(env, ctx, body) {
+  need(ctx, "catalog.write");
+  limit(`maint:${ctx.user.id}`, 20, 60000);
+  const cur = await loadMaintenance(env, true);
+  const on = body && body.on !== undefined ? body.on === true : cur.on;
+  const message = body && body.message !== undefined ? String(body.message || "").trim().slice(0, 240) || MAINT_MSG : cur.message;
+  const value = { on, message, since: on ? (cur.on && cur.since ? cur.since : new Date().toISOString()) : null };
+  try { await sb(env, "site_settings?on_conflict=key", { method: "POST", service: true, headers: { prefer: "resolution=merge-duplicates,return=minimal" }, body: { key: "maintenance", value, updated_at: new Date().toISOString(), updated_by: ctx.user.id } }); }
+  catch (e) { throw bad("No se pudo guardar el modo mantenimiento.", 409); }
+  maintCache = { at: Date.now(), v: value };
+  await audit(env, ctx.user.id, on ? "maintenance.on" : "maintenance.off", "site_settings", null, null, { on });
+  return json(value);
+}
+
 async function createOrder(env, request) {
   const user = await needUser(env, request);
   limit(`order:${user.id}`, 15, 60000);
+  await assertOpen(env);
   const input = await readBody(request);
   if (!input.product_id || typeof input.player !== "object" || !input.player) throw bad("Datos incompletos.");
-  const playerId = String(input.player.player_id || "").trim().slice(0, 64);
+  const pid = uuidOrFail(input.product_id);
+  // Gift cards no piden ID de jugador: el código se entrega en el pedido.
+  const kr = await sb(env, `products?id=eq.${pid}&select=games(kind)`, { service: true });
+  const isGift = !!(kr[0] && kr[0].games && kr[0].games.kind === "giftcard");
+  const playerId = isGift ? "giftcard" : String(input.player.player_id || "").trim().slice(0, 64);
   if (!playerId) throw bad("Falta el ID del jugador.");
   const coupon = String(input.coupon || "").trim().slice(0, 32) || null;
   // El precio y el descuento los calcula la base de datos, nunca el navegador.
   const r = await rpc(env, "create_order", {
     p_user: user.id,
-    p_product: uuidOrFail(input.product_id),
-    p_player: { player_id: playerId, server: String(input.player.server || "").trim().slice(0, 64) },
+    p_product: pid,
+    p_player: isGift ? { player_id: "giftcard", server: "" } : { player_id: playerId, server: String(input.player.server || "").trim().slice(0, 64) },
     p_coupon: coupon,
     p_use_coins: input.use_coins === true,
   });
@@ -332,11 +386,16 @@ async function myOrder(env, request, id) {
   const user = await needUser(env, request);
   id = uuidOrFail(id);
   const rows = await sb(env,
-    `orders?id=eq.${id}&user_id=eq.${user.id}&select=${encodeURIComponent("id,status,amount_usd,discount_usd,rate_applied,country,player_details,created_at,products(name,games(name,slug,icon_url,category))")}`,
+    `orders?id=eq.${id}&user_id=eq.${user.id}&select=${encodeURIComponent("id,status,amount_usd,discount_usd,rate_applied,country,player_details,created_at,products(name,games(name,slug,icon_url,category,kind))")}`,
     { service: true });
   if (!rows.length) throw bad("Pedido no encontrado.", 404);
+  let items = null;
+  if (rows[0].status === "completed" && rows[0].products && rows[0].products.games && rows[0].products.games.kind === "giftcard") {
+    const fr = await sb(env, `fulfillments?order_id=eq.${id}&select=delivery_items`, { service: true });
+    items = fr[0] && Array.isArray(fr[0].delivery_items) ? fr[0].delivery_items : null;
+  }
   const proofs = await sb(env, `payment_proofs?order_id=eq.${id}&select=status,reject_reason,created_at,payment_methods(name)&order=created_at.desc&limit=1`, { service: true });
-  return json({ ...rows[0], proof: proofs[0] || null });
+  return json({ ...rows[0], proof: proofs[0] || null, delivery_items: items });
 }
 
 function imageType(b) {
@@ -691,6 +750,8 @@ const RES = {
       required_fields: { t: "fields", label: "Datos requeridos", def: ["player_id"] },
       status: { t: "enum", label: "Estado", list: ST, def: "draft" },
       provider_game: { t: "text", label: "Código del juego en G2Bulk", max: 40, re: /^[A-Za-z0-9_-]{1,40}$/ },
+      kind: { t: "enum", label: "Tipo", list: ["game", "giftcard"], def: "game", once: true },
+      region_label: { t: "text", label: "Nombre de la región", max: 40 },
       sort_order: { t: "num", label: "Orden", int: true, min: 0, max: 9999, def: 100 },
     },
   },
@@ -1052,6 +1113,7 @@ async function topupDecide(env, ctx, id, action, body) {
 async function payBalance(env, request, id) {
   const user = await needUser(env, request);
   limit(`paybal:${user.id}`, 10, 60000);
+  await assertOpen(env);
   const r = await rpc(env, "pay_with_balance", { p_user: user.id, p_order: uuidOrFail(id) });
   return json(r);
 }
@@ -1193,6 +1255,8 @@ async function admin(env, request, url) {
   if (a === "stats" && m === "GET") return stats(env, ctx);
   if (a === "appearance" && !b && m === "GET") return appearanceGet(env, ctx);
   if (a === "appearance" && !b && m === "POST") return appearanceSave(env, ctx, await readBody(request));
+  if (a === "maintenance" && !b && m === "GET") return maintenanceGet(env, ctx);
+  if (a === "maintenance" && !b && m === "POST") return maintenanceSave(env, ctx, await readBody(request));
   if (a === "push" && b === "key" && m === "GET") { need(ctx, "stats"); return pushKey(env); }
   if (a === "push" && b === "subscribe" && m === "POST") { need(ctx, "stats"); return pushSubscribe(env, ctx, await readBody(request)); }
   if (a === "push" && b === "test" && m === "POST") { need(ctx, "stats"); limit(`pushtest:${ctx.user.id}`, 5, 60000); return pushTest(env, ctx); }
@@ -1207,6 +1271,10 @@ async function admin(env, request, url) {
   if (a === "prices" && b === "margin" && m === "POST") { limit(`pmar:${ctx.user.id}`, 20, 60000); return priceMargin(env, ctx, await readBody(request)); }
   if (a === "provider" && b === "games" && m === "GET") return providerGames(env, ctx);
   if (a === "provider" && b === "catalog" && m === "POST") return providerCatalog(env, ctx, await readBody(request));
+  if (a === "provider" && b === "giftcards" && !c && m === "GET") return providerGiftBrands(env, ctx);
+  if (a === "provider" && b === "giftcards" && c === "preview" && m === "POST") return providerGiftPreview(env, ctx, await readBody(request));
+  if (a === "provider" && b === "giftcards" && c === "import" && m === "POST") { limit(`pgift:${ctx.user.id}`, 10, 60000); return providerGiftImport(env, ctx, await readBody(request)); }
+  if (a === "provider" && b === "region" && m === "POST") { limit(`preg:${ctx.user.id}`, 10, 60000); return regionAdd(env, ctx, await readBody(request)); }
   if (a === "provider" && b === "import" && m === "POST") { limit(`pimp:${ctx.user.id}`, 10, 60000); return providerImport(env, ctx, await readBody(request)); }
   if (a === "deliveries" && !b && m === "GET") return deliveriesList(env, ctx, url);
   if (a === "deliveries" && b && c && m === "POST") return deliveryAction(env, ctx, b, c);
@@ -1354,7 +1422,7 @@ class GdError extends Error {
 }
 
 // Cliente de G2Bulk (https://api.g2bulk.com). La llave va solo en el servidor (cabecera X-API-Key).
-async function gd(env, path, body, method = "POST", { auth = true, idem = null } = {}) {
+async function gd(env, path, body, method = "POST", { auth = true, idem = null, expect = null } = {}) {
   if (auth && !gdConfigured(env)) throw new GdError("SIN_TOKEN", "Falta G2BULK_API_KEY", false);
   const base = String(env.G2BULK_URL || "https://api.g2bulk.com").replace(/\/+$/, "");
   const headers = { accept: "application/json" };
@@ -1369,7 +1437,7 @@ async function gd(env, path, body, method = "POST", { auth = true, idem = null }
   finally { clearTimeout(tm); }
   let j = null;
   try { j = txt ? JSON.parse(txt) : null; } catch (e) { j = null; }
-  if (res.ok) return j || {};
+  if (res.ok || (expect && expect.includes(res.status))) return { ...(j || {}), __status: res.status };
   const msg = String((j && (j.message || j.error || (j.detail && j.detail.message))) || txt || "").slice(0, 200);
   const m = msg.toLowerCase();
   if (res.status === 401) throw new GdError("INVALID_TOKEN", msg, false);
@@ -1534,6 +1602,106 @@ async function priceMargin(env, ctx, body) {
   return json({ saved: rows.length });
 }
 
+
+// ---------- Gift Cards (G2Bulk): marcas = categorías de productos; denominaciones = productos ----------
+async function providerGiftBrands(env, ctx) {
+  need(ctx, "catalog.write");
+  let r;
+  try { r = await gd(env, "/v1/category", null, "GET", { auth: false }); }
+  catch (e) { throw bad(`G2Bulk respondió: ${e.code}`, 502); }
+  const rows = Array.isArray(r.categories) ? r.categories : [];
+  return json(rows.map((c) => ({ id: Number(c.id), name: String(c.name || c.title || c.id).slice(0, 80), products: Number(c.products_count ?? c.product_count ?? c.total_products ?? 0) || null })).filter((c) => Number.isInteger(c.id) && c.id > 0));
+}
+async function g2Products(env, categoryId) {
+  let r;
+  try { r = await gd(env, `/v1/category/${categoryId}`, null, "GET", { auth: false }); }
+  catch (e) { throw bad(`G2Bulk respondió: ${e.code || "error"}`, 502); }
+  const cat = r.category || {};
+  const rows = (Array.isArray(r.products) ? r.products : [])
+    .map((p) => {
+      const st = p.stock ?? p.available ?? p.quantity ?? p.in_stock;
+      return { id: Number(p.id), name: String(p.title || p.name || "").trim().slice(0, 80), cost: Number(p.unit_price), face: p.face_value == null ? null : Number(p.face_value), stock: st == null || typeof st === "boolean" ? (st === false ? 0 : null) : Number(st) };
+    })
+    .filter((p) => Number.isInteger(p.id) && p.id > 0 && p.name && Number.isFinite(p.cost) && p.cost > 0);
+  return { name: String(cat.name || cat.title || "").trim().slice(0, 80), image: cat.image || cat.image_url || cat.icon || null, products: rows };
+}
+async function providerGiftPreview(env, ctx, body) {
+  need(ctx, "catalog.write");
+  const id = Number(body && body.category_id);
+  if (!Number.isInteger(id) || id < 1) throw bad("Marca no válida.");
+  return json(await g2Products(env, id));
+}
+const slugify = (t) => String(t || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "");
+async function providerGiftImport(env, ctx, body) {
+  need(ctx, "catalog.write");
+  const catId = Number(body && body.category_id);
+  if (!Number.isInteger(catId) || catId < 1) throw bad("Marca no válida.");
+  const margin = marginOf(body && body.margin_pct);
+  const reprice = !!(body && body.reprice), pauseMissing = !!(body && body.pause_missing), publish = !!(body && body.publish);
+  const src = await g2Products(env, catId);
+  if (!src.products.length) throw bad("G2Bulk no devolvió productos para esa marca.", 404);
+  const nm = String((body && body.name) || src.name || `Gift Card ${catId}`).trim().slice(0, 80);
+  let game = (await sb(env, `games?kind=eq.giftcard&provider_game=eq.${catId}&select=*&limit=1`, { service: true }))[0];
+  let createdGame = false;
+  if (!game) {
+    const slug = (slugify(nm).slice(0, 34) || "gift-card") + "-" + catId;
+    const row = { slug: slug.slice(0, 40), name: nm, category: "Gift Cards", description: null, icon_url: null, required_fields: ["player_id"], status: publish ? "active" : "draft", provider_game: String(catId), kind: "giftcard", sort_order: 100 };
+    if (src.image && /^https:\/\/[^\s"'<>]+$/.test(String(src.image))) row.icon_url = String(src.image).slice(0, 300);
+    game = (await sb(env, "games", { method: "POST", service: true, headers: { prefer: "return=representation" }, body: row }))[0];
+    createdGame = true;
+  }
+  const mine = await sb(env, `products?game_id=eq.${game.id}&select=*&limit=1000`, { service: true });
+  const byExt = new Map(mine.filter((p) => p.external_sku).map((p) => [String(p.external_sku), p]));
+  const seen = new Set(), upd = [], ins = [], prices = [];
+  let paused = 0;
+  for (const c of src.products) {
+    const hit = byExt.get(String(c.id));
+    const price = priceFromCost(c.cost, margin);
+    if (hit) {
+      seen.add(hit.id);
+      const row = { ...hit, cost: c.cost, cost_currency: "USD", delivery_type: "api", name: hit.name || c.name };
+      if (reprice) { row.price_usd = price; for (const z of ZONES) prices.push({ product_id: hit.id, country: z, price_usd: price, updated_at: new Date().toISOString() }); }
+      if (c.stock === 0 && hit.status === "active") row.status = "paused";
+      upd.push(row);
+    } else {
+      const sku = `GC-${catId}-${c.id}`;
+      ins.push({ sku, game_id: game.id, name: c.name, price_usd: price, status: publish && c.stock !== 0 ? "active" : "draft", delivery_type: "api", cost: c.cost, cost_currency: "USD", external_sku: String(c.id) });
+    }
+  }
+  if (pauseMissing) for (const p of mine) if (!seen.has(p.id) && p.external_sku && p.status !== "paused") { upd.push({ ...p, status: "paused" }); paused++; }
+  await upsertProducts(env, upd);
+  await upsertPriceRows(env, prices);
+  if (ins.length) await sb(env, "products", { method: "POST", service: true, headers: { prefer: "return=minimal" }, body: ins });
+  await audit(env, ctx.user.id, "provider.gift_import", "games", game.id, null, { category: catId, margin, updated: seen.size, created: ins.length, paused, createdGame });
+  return json({ game_id: game.id, name: game.name, created_game: createdGame, updated: seen.size, created: ins.length, paused, total: src.products.length });
+}
+
+// ---------- Regiones de un juego: crea el juego-región y trae sus paquetes de G2Bulk ----------
+async function regionAdd(env, ctx, body) {
+  need(ctx, "catalog.write");
+  const parentId = uuidOrFail(body && body.parent_id);
+  const label = coerce({ t: "text", label: "Nombre de la región", req: true, max: 40 }, body && body.label);
+  const code = gameCode(body && body.game);
+  const margin = marginOf(body && body.margin_pct);
+  const publish = !!(body && body.publish);
+  const par = (await sb(env, `games?id=eq.${parentId}&select=*`, { service: true }))[0];
+  if (!par) throw bad("Juego no encontrado.", 404);
+  if (par.region_of) throw bad("Elige el juego principal, no una región.");
+  const cat = await g2CatalogueAdmin(env, code);
+  if (!cat.length) throw bad("G2Bulk no devolvió paquetes para ese código.", 404);
+  let slug = `${par.slug}-${slugify(label)}`.slice(0, 40).replace(/-+$/, "");
+  if (!/^[a-z0-9-]{2,40}$/.test(slug)) throw bad("Nombre de región no válido.");
+  const exists = (await sb(env, `games?slug=eq.${encodeURIComponent(slug)}&select=id,region_of&limit=1`, { service: true }))[0];
+  if (exists) throw bad("Ya existe esa región (mismo nombre). Usa “Importar de G2Bulk” en ella.", 409);
+  const row = { slug, name: `${par.name} ${label}`.slice(0, 80), category: par.category, description: par.description, icon_url: par.icon_url, required_fields: par.required_fields, status: publish ? "active" : "draft", provider_game: code, region_of: parentId, region_label: label, sort_order: 100, kind: "game" };
+  const g = (await sb(env, "games", { method: "POST", service: true, headers: { prefer: "return=representation" }, body: row }))[0];
+  if (!par.region_label) await sb(env, `games?id=eq.${parentId}`, { method: "PATCH", service: true, body: { region_label: body && body.parent_label ? String(body.parent_label).trim().slice(0, 40) || "LATAM" : "LATAM" } });
+  const ins = cat.map((c) => ({ sku: `${slug}-${c.name}`.toUpperCase().replace(/[^A-Z0-9]+/g, "-").slice(0, 48).replace(/-+$/, "") + "-" + rnd(3), game_id: g.id, name: c.name.slice(0, 80), price_usd: priceFromCost(c.amount, margin), status: publish ? "active" : "draft", delivery_type: "api", cost: c.amount, cost_currency: "USD", external_sku: c.name }));
+  await sb(env, "products", { method: "POST", service: true, headers: { prefer: "return=minimal" }, body: ins });
+  await audit(env, ctx.user.id, "region.add", "games", g.id, null, { parent: parentId, label, code, margin, count: ins.length, publish });
+  return json({ game_id: g.id, slug, created: ins.length });
+}
+
 // Verificación opcional del ID de jugador (solo informativa: el proveedor puede fallar sin que el ID sea malo).
 async function checkPlayer(env, request) {
   const user = await needUser(env, request);
@@ -1563,15 +1731,17 @@ async function fset(env, id, status, o = {}) {
   await rpc(env, "fulfillment_set", {
     p_id: id, p_status: status, p_provider_order: o.order || null, p_provider_status: o.pstatus || null,
     p_cost: o.cost == null ? null : o.cost, p_currency: o.cur || null, p_error: o.error || null, p_retry_in: o.retry || 0,
+    ...(o.items ? { p_items: o.items } : {}),
   });
 }
 
 // Un paso de la entrega: consulta el estado si ya se envió; si no, cotiza y compra con llave de idempotencia.
 async function stepFulfillment(env, f) {
-  const orders = await sb(env, `orders?id=eq.${f.order_id}&select=id,amount_usd,status,player_details,products(delivery_type,external_sku,games(provider_game))`, { service: true });
+  const orders = await sb(env, `orders?id=eq.${f.order_id}&select=id,amount_usd,status,player_details,products(delivery_type,external_sku,games(provider_game,kind))`, { service: true });
   const o = orders[0];
   if (!o || !["delivering", "paid"].includes(o.status)) return; // el pedido ya fue resuelto por otra vía
   const prod = o.products || {};
+  if (prod.games && prod.games.kind === "giftcard") return stepGiftcard(env, f, o, prod);
   const game = prod.games && prod.games.provider_game;
   const sku = String(prod.external_sku || "").trim();
   if (!(prod.delivery_type === "api" && game && sku)) return fset(env, f.id, "manual", { error: "sin_oferta_del_proveedor" });
@@ -1603,6 +1773,45 @@ async function stepFulfillment(env, f) {
     const code = e instanceof GdError ? e.code : "ERROR";
     const retryable = e instanceof GdError ? e.retry : true;
     if (f.provider_order_id) return fset(env, f.id, "submitted", { error: code, retry: 60 }); // ya comprado: solo se sigue consultando
+    if (!retryable || f.attempts + 1 >= RETRY_SECS.length) return fset(env, f.id, "failed", { error: code });
+    return fset(env, f.id, "queued", { error: code, retry: RETRY_SECS[Math.min(f.attempts, RETRY_SECS.length - 1)] });
+  }
+}
+
+// Gift cards: se compra el producto en G2Bulk y se guardan los códigos en la entrega (solo el dueño del pedido los ve).
+const giftItems = (r) => {
+  const a = Array.isArray(r.delivery_items) ? r.delivery_items : Array.isArray(r.items) ? r.items : [];
+  return a.map((x) => (typeof x === "string" ? x : x && typeof x === "object" ? String(x.code || x.pin || x.key || x.serial || x.value || JSON.stringify(x)) : String(x))).map((x) => x.trim().slice(0, 500)).filter(Boolean).slice(0, 20);
+};
+async function stepGiftcard(env, f, o, prod) {
+  const sku = String(prod.external_sku || "").trim();
+  if (!(prod.delivery_type === "api" && /^\d{1,12}$/.test(sku))) return fset(env, f.id, "manual", { error: "sin_oferta_del_proveedor" });
+  if (!gdLive(env) && !f.provider_order_id) return fset(env, f.id, "manual", { error: gdConfigured(env) ? "modo_prueba" : "proveedor_sin_configurar" });
+  try {
+    let pid = f.provider_order_id || null, cost = null;
+    if (!pid) {
+      const pr = await gd(env, `/v1/products/${sku}`, null, "GET", { auth: false });
+      const p = pr.product || pr;
+      cost = Number(p.unit_price);
+      if (Number.isFinite(cost) && cost > Number(o.amount_usd)) return fset(env, f.id, "manual", { error: "costo_mayor_al_precio", cost, cur: "USD" });
+      const r = await gd(env, `/v1/products/${sku}/purchase`, { quantity: 1, description: `nexora ${String(o.id).slice(0, 8)}` }, "POST", { idem: f.id });
+      const od = r.order || r;
+      pid = od.order_id != null ? String(od.order_id) : null;
+      if (!pid) throw new GdError("BAD_REQUEST", "sin_order_id", false);
+      const items = giftItems(od);
+      const st = String(od.status || "").toUpperCase();
+      if (items.length && (!st || GD_OK.includes(st))) return fset(env, f.id, "completed", { order: pid, pstatus: st || "COMPLETED", cost: Number.isFinite(cost) ? cost : null, cur: "USD", items });
+      await fset(env, f.id, "submitted", { order: pid, pstatus: st || "PENDING", cost: Number.isFinite(cost) ? cost : null, cur: "USD", retry: 10 });
+    }
+    const d = await gd(env, `/v1/orders/${encodeURIComponent(pid)}/delivery`, null, "GET", { expect: [202, 410] });
+    if (d.__status === 410) return fset(env, f.id, "failed", { order: pid, pstatus: "FAILED", error: "entrega_fallida_en_proveedor" });
+    const items = giftItems(d);
+    if (d.__status === 200 && items.length) return fset(env, f.id, "completed", { order: pid, pstatus: "COMPLETED", items });
+    return fset(env, f.id, "submitted", { order: pid, pstatus: "PENDING", retry: 10 });
+  } catch (e) {
+    const code = e instanceof GdError ? e.code : "ERROR";
+    const retryable = e instanceof GdError ? e.retry : true;
+    if (f.provider_order_id) return fset(env, f.id, "submitted", { error: code, retry: 30 });
     if (!retryable || f.attempts + 1 >= RETRY_SECS.length) return fset(env, f.id, "failed", { error: code });
     return fset(env, f.id, "queued", { error: code, retry: RETRY_SECS[Math.min(f.attempts, RETRY_SECS.length - 1)] });
   }
@@ -1670,12 +1879,13 @@ export default {
       if (p === "/api/health" && m === "GET") return await health(env);
       if (p === "/api/config" && m === "GET")
         return json({ url: env.SUPABASE_URL, anonKey: env.SUPABASE_ANON_KEY, turnstile: env.TURNSTILE_SITE_KEY || null }); // la clave pública es pública por diseño
-      if (p === "/api/games" && m === "GET") return json(await listGames(env));
+      if (p === "/api/games" && m === "GET") return json(await listGames(env, url.searchParams.get("kind")));
       const g = p.match(/^\/api\/games\/([a-z0-9-]+)\/products$/);
       if (g && m === "GET") return json(await listProducts(env, g[1]));
       const gp = p.match(/^\/api\/games\/([a-z0-9-]+)$/);
       if (gp && m === "GET") return await gamePage(env, request, url, gp[1]);
       if (p === "/api/theme" && m === "GET") return await publicTheme(env);
+      if (p === "/api/maintenance" && m === "GET") return await publicMaintenance(env);
       if (p === "/api/orders" && m === "POST") return await createOrder(env, request);
       if (p === "/api/payment-methods" && m === "GET") return await paymentMethods(env, request);
       if (p === "/api/verify-player/status" && m === "GET") return json({ available: gdLive(env) });
