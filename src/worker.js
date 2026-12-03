@@ -1203,6 +1203,8 @@ async function admin(env, request, url) {
   if (a === "refunds" && !b && m === "GET") return refundsList(env, ctx);
   if (a === "refunds" && b && c && m === "POST") return refundDecide(env, ctx, b, c);
   if (a === "provider" && !b && m === "GET") return providerInfo(env, ctx);
+  if (a === "prices" && b === "bulk" && m === "POST") { limit(`pbulk:${ctx.user.id}`, 20, 60000); return priceBulk(env, ctx, await readBody(request)); }
+  if (a === "prices" && b === "margin" && m === "POST") { limit(`pmar:${ctx.user.id}`, 20, 60000); return priceMargin(env, ctx, await readBody(request)); }
   if (a === "provider" && b === "games" && m === "GET") return providerGames(env, ctx);
   if (a === "provider" && b === "catalog" && m === "POST") return providerCatalog(env, ctx, await readBody(request));
   if (a === "provider" && b === "import" && m === "POST") { limit(`pimp:${ctx.user.id}`, 10, 60000); return providerImport(env, ctx, await readBody(request)); }
@@ -1421,37 +1423,115 @@ async function providerCatalog(env, ctx, body) {
   return json(await g2CatalogueAdmin(env, gameCode(body && body.game)));
 }
 
-// Importa los paquetes de un juego de G2Bulk: actualiza el costo de los que ya existen y crea los nuevos en borrador
-// con costo + margen. Nunca toca el precio de venta de un paquete que ya existe.
+const upsertProducts = (env, rows) => rows.length
+  ? sb(env, "products?on_conflict=id", { method: "POST", service: true, headers: { prefer: "resolution=merge-duplicates,return=minimal" }, body: rows })
+  : null;
+const upsertPriceRows = (env, rows) => rows.length
+  ? sb(env, "product_prices?on_conflict=product_id,country", { method: "POST", service: true, headers: { prefer: "resolution=merge-duplicates,return=minimal" }, body: rows })
+  : null;
+const zonesOf = (z) => {
+  const out = Array.isArray(z) && z.length ? [...new Set(z.map((x) => asZone(x)))] : ZONES.slice();
+  if (out.some((x) => !x)) throw bad("Zona no válida (VE, DO o GL).");
+  return out;
+};
+const priceFromCost = (cost, margin) => Math.ceil(Number(cost) * (1 + margin / 100) * 100) / 100;
+const marginOf = (v) => {
+  const m = Number(v);
+  if (!Number.isFinite(m) || m < 0 || m > 500) throw bad("El margen debe estar entre 0 y 500 %.");
+  return m;
+};
+
+// Importa los paquetes de un juego de G2Bulk: actualiza el costo de los que ya existen y crea los nuevos con costo + margen.
+// Opciones: reprice (recalcula también el precio de los existentes), pause_missing (pausa los que ya no están en G2Bulk), publish (los nuevos salen activos).
+// Pocas llamadas a la base (máx. ~9) para no pasar el límite de subpeticiones de Cloudflare.
 async function providerImport(env, ctx, body) {
   need(ctx, "catalog.write");
   const gameId = uuidOrFail(body && body.game_id);
   const code = gameCode(body && body.game);
-  const margin = Number(body && body.margin_pct);
-  if (!Number.isFinite(margin) || margin < 0 || margin > 500) throw bad("El margen debe estar entre 0 y 500 %.");
-  const auto = !!(body && body.auto);
+  const margin = marginOf(body && body.margin_pct);
+  const auto = !!(body && body.auto), reprice = !!(body && body.reprice), pauseMissing = !!(body && body.pause_missing), publish = !!(body && body.publish);
   const games = await sb(env, `games?id=eq.${gameId}&select=id,slug`, { service: true });
   if (!games.length) throw bad("Juego no encontrado.", 404);
   const cat = await g2CatalogueAdmin(env, code);
   if (!cat.length) throw bad("G2Bulk no devolvió paquetes para ese juego.", 404);
   await sb(env, `games?id=eq.${gameId}`, { method: "PATCH", service: true, body: { provider_game: code } });
-  const mine = await sb(env, `products?game_id=eq.${gameId}&select=id,name,external_sku`, { service: true });
+  const mine = await sb(env, `products?game_id=eq.${gameId}&select=*&limit=1000`, { service: true });
   const byExt = new Map(), byName = new Map();
   for (const p of mine) { if (p.external_sku) byExt.set(gdName(p.external_sku), p); byName.set(gdName(p.name), p); }
-  let updated = 0, created = 0;
+  const seen = new Set(), upd = [], ins = [], prices = [], zones = ZONES;
+  let paused = 0;
   for (const c of cat) {
     const key = gdName(c.name);
     const hit = byExt.get(key) || byName.get(key);
-    const patch = { cost: c.amount, cost_currency: "USD", external_sku: c.name };
-    if (auto) patch.delivery_type = "api";
-    if (hit) { await sb(env, `products?id=eq.${hit.id}`, { method: "PATCH", service: true, body: patch }); updated++; continue; }
-    const price = Math.ceil(c.amount * (1 + margin / 100) * 100) / 100;
-    const sku = `${games[0].slug}-${c.name}`.toUpperCase().replace(/[^A-Z0-9]+/g, "-").slice(0, 48).replace(/-+$/, "") + "-" + rnd(3);
-    await sb(env, "products", { method: "POST", service: true, headers: { prefer: "return=minimal" }, body: { sku, game_id: gameId, name: c.name.slice(0, 80), price_usd: price, status: "draft", delivery_type: auto ? "api" : "manual", ...patch } });
-    created++;
+    const price = priceFromCost(c.amount, margin);
+    if (hit) {
+      if (seen.has(hit.id)) continue;
+      seen.add(hit.id);
+      const row = { ...hit, cost: c.amount, cost_currency: "USD", external_sku: c.name };
+      if (auto) row.delivery_type = "api";
+      if (reprice) { row.price_usd = price; for (const z of zones) prices.push({ product_id: hit.id, country: z, price_usd: price, updated_at: new Date().toISOString() }); }
+      upd.push(row);
+    } else {
+      const sku = `${games[0].slug}-${c.name}`.toUpperCase().replace(/[^A-Z0-9]+/g, "-").slice(0, 48).replace(/-+$/, "") + "-" + rnd(3);
+      ins.push({ sku, game_id: gameId, name: c.name.slice(0, 80), price_usd: price, status: publish ? "active" : "draft", delivery_type: auto ? "api" : "manual", cost: c.amount, cost_currency: "USD", external_sku: c.name });
+    }
   }
-  await audit(env, ctx.user.id, "provider.import", "games", gameId, null, { game: code, margin, updated, created, auto });
-  return json({ updated, created, total: cat.length });
+  if (pauseMissing) for (const p of mine) if (!seen.has(p.id) && p.external_sku && p.status !== "paused") { upd.push({ ...p, status: "paused" }); paused++; }
+  await upsertProducts(env, upd);
+  await upsertPriceRows(env, prices);
+  if (ins.length) await sb(env, "products", { method: "POST", service: true, headers: { prefer: "return=minimal" }, body: ins });
+  await audit(env, ctx.user.id, "provider.import", "games", gameId, null, { game: code, margin, updated: seen.size, created: ins.length, paused, auto, reprice, publish });
+  return json({ updated: seen.size, created: ins.length, paused, total: cat.length });
+}
+
+// Edición masiva de precios y estado de los paquetes de un juego (una sola pantalla del admin).
+async function priceBulk(env, ctx, body) {
+  need(ctx, "catalog.write");
+  const gameId = uuidOrFail(body && body.game_id);
+  const zones = zonesOf(body && body.zones);
+  const items = Array.isArray(body && body.items) ? body.items : [];
+  if (!items.length || items.length > 400) throw bad("Nada que guardar.");
+  const mine = new Map((await sb(env, `products?game_id=eq.${gameId}&select=*&limit=1000`, { service: true })).map((p) => [p.id, p]));
+  const rows = [], prices = [];
+  for (const it of items) {
+    const p = mine.get(uuidOrFail(it && it.id));
+    if (!p) throw bad("Un paquete no pertenece a este juego.", 404);
+    const row = { ...p };
+    if (it.price !== undefined && it.price !== null && String(it.price).trim() !== "") {
+      const price = coerce({ t: "num", label: "Precio", req: true, min: 0.01, max: 100000 }, it.price);
+      if (zones.includes("VE")) row.price_usd = price;
+      for (const z of zones) prices.push({ product_id: p.id, country: z, price_usd: price, updated_at: new Date().toISOString() });
+    }
+    if (it.status !== undefined) {
+      if (!["active", "paused", "draft"].includes(it.status)) throw bad("Estado no válido.");
+      row.status = it.status;
+    }
+    rows.push(row);
+  }
+  await upsertProducts(env, rows);
+  await upsertPriceRows(env, prices);
+  await audit(env, ctx.user.id, "price.bulk", "games", gameId, null, { count: rows.length, zones });
+  return json({ saved: rows.length });
+}
+
+// Aplica un margen sobre el costo a todos los paquetes (con costo en USD) de un juego.
+async function priceMargin(env, ctx, body) {
+  need(ctx, "catalog.write");
+  const gameId = uuidOrFail(body && body.game_id);
+  const zones = zonesOf(body && body.zones);
+  const margin = marginOf(body && body.margin_pct);
+  const mine = (await sb(env, `products?game_id=eq.${gameId}&select=*&limit=1000`, { service: true })).filter((p) => p.cost_currency === "USD" && Number(p.cost) > 0);
+  if (!mine.length) throw bad("Ningún paquete de este juego tiene costo en USD.");
+  const rows = [], prices = [];
+  for (const p of mine) {
+    const price = priceFromCost(p.cost, margin);
+    rows.push(zones.includes("VE") ? { ...p, price_usd: price } : p);
+    for (const z of zones) prices.push({ product_id: p.id, country: z, price_usd: price, updated_at: new Date().toISOString() });
+  }
+  await upsertProducts(env, rows);
+  await upsertPriceRows(env, prices);
+  await audit(env, ctx.user.id, "price.margin", "games", gameId, null, { margin, count: rows.length, zones });
+  return json({ saved: rows.length });
 }
 
 // Verificación opcional del ID de jugador (solo informativa: el proveedor puede fallar sin que el ID sea malo).

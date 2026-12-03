@@ -272,7 +272,14 @@ a.order:hover{border-color:var(--acc)}
 .step{margin-bottom:18px}
 .step>h2{display:flex;align-items:center;gap:10px;font-size:1.1rem;margin-bottom:10px}
 .n{width:28px;height:28px;border-radius:50%;display:grid;place-items:center;font-size:.85rem;font-weight:800;color:#04130A;background:linear-gradient(180deg,#6dff8a,#18d84b);flex:none}
-.plist{display:grid;gap:10px}
+.plist{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+@media(min-width:700px){.plist{grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}}
+.plist .empty{grid-column:1/-1}
+.plist .prow{flex-direction:column;justify-content:flex-start;align-items:center;text-align:center;gap:4px;padding:12px 6px 10px;border-radius:16px;min-width:0}
+.plist .prow .gem{width:34px;height:34px}
+.pn{display:flex;align-items:center;justify-content:center;min-height:2.3em;font-size:.82rem;line-height:1.15;overflow-wrap:anywhere}
+.plist .pp{font-size:1rem}
+.ps{color:var(--tx2);font-size:.68rem;line-height:1.1;overflow-wrap:anywhere}
 .prow{display:flex;align-items:center;gap:12px;width:100%;padding:12px 14px;border-radius:16px;background:var(--card);border:1.5px solid var(--line2);cursor:pointer;text-align:left;color:var(--tx)}
 .prow:hover:not(:disabled){border-color:var(--acc)}
 .prow.on{border-color:var(--acc);background:rgba(22,217,74,.1);box-shadow:0 0 0 3px rgba(22,217,74,.14),0 0 22px rgba(22,217,74,.2)}

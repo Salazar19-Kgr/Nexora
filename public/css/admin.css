@@ -237,3 +237,20 @@ body.isadmin .aview{border:0;background:none;box-shadow:none;padding:0;backdrop-
 .tbtns{display:flex;gap:8px;flex-wrap:wrap}
 .slideed{margin-top:12px;padding:12px;border-radius:14px;border:1px solid var(--line2);background:rgba(255,255,255,.02);display:grid;gap:8px}
 .slideed h3{font-size:.95rem;color:var(--hi)}
+
+/* Editor de precios por juego */
+body.isadmin dialog.adlg:has(.pe-list){width:min(680px,calc(100vw - 20px))}
+.pe-tools{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin:8px 0}
+.pe-tools input[type=number]{width:84px}
+.pe-z{display:flex;flex-wrap:wrap;gap:6px 14px}
+body.isadmin .pe-z .chk{justify-content:flex-start}
+.pe-list{display:grid;gap:8px;max-height:50vh;overflow:auto;margin:10px 0}
+.pe-row{display:grid;grid-template-columns:1fr auto;gap:6px 10px;align-items:center;padding:10px;border-radius:14px;border:1px solid var(--edge);background:rgba(255,255,255,.02)}
+.pe-row.chg{border-color:#18d84b;box-shadow:0 0 0 2px rgba(24,216,75,.14)}
+.pe-n{grid-column:1;min-width:0}.pe-n b{display:block;overflow-wrap:anywhere}.pe-n small{opacity:.7}
+.pe-p{grid-column:2;display:flex;align-items:center;gap:4px}
+.pe-p input{width:96px}
+.pe-row select{grid-column:1;min-width:0}
+.pe-m{grid-column:2;text-align:right;font-size:.78rem;opacity:.8}
+.pe-m.ok{color:#6dff8a;opacity:1}.pe-m.warn{color:#ffd24a;opacity:1}.pe-m.bad{color:#ff6b6b;opacity:1}
+body.isadmin .pe-z .chk{width:auto;flex:1 1 150px}

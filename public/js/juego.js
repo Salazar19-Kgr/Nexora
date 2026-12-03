@@ -32,12 +32,10 @@
     if (!d.products.length) { var e = document.createElement('div'); e.className = 'empty'; e.textContent = 'Este juego aún no tiene paquetes disponibles en tu país.'; list.append(e); return; }
     d.products.forEach(function (p) {
       var b = document.createElement('button'); b.type = 'button'; b.className = 'prow'; b.setAttribute('role', 'radio'); b.setAttribute('aria-checked', 'false');
-      var info = document.createElement('div'); info.className = 'pi';
-      var nm = document.createElement('b'); nm.textContent = p.name;
-      var sm = document.createElement('small'); sm.textContent = d.rate ? '≈ ' + ves(p.price_usd, d.rate) : '';
-      info.append(nm, sm);
+      var nm = document.createElement('b'); nm.className = 'pn'; nm.textContent = p.name;
       var pr = document.createElement('span'); pr.className = 'pp'; pr.textContent = usd(p.price_usd);
-      b.append(NXArt.gem(), info, pr);
+      var sm = document.createElement('small'); sm.className = 'ps'; sm.textContent = d.rate ? '≈ ' + ves(p.price_usd, d.rate) : '';
+      b.append(NXArt.gem(), nm, pr, sm);
       b.addEventListener('click', function () { choose(p, b); });
       list.append(b);
     });

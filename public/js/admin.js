@@ -197,6 +197,7 @@
       actions: function (r, ex, reload) {
         if (!has('catalog.write')) return null;
         return h('div', { class: 'aact wrap2' },
+          h('button', { class: 'btn sm', text: 'Editar precios', onclick: function () { pricesEditor(r, reload); } }),
           h('button', { class: 'btn sm', text: r.icon_url ? 'Cambiar logo' : 'Subir logo', onclick: function () { pickLogo(r, reload); } }),
           h('button', { class: 'btn ghost sm', text: 'Importar de G2Bulk', onclick: function () { g2Dialog(r, reload); } }));
       },
@@ -222,7 +223,12 @@
       toolbar: function (ex, state, redraw) {
         var s = h('select', { 'aria-label': 'Filtrar por juego', onchange: function () { state.game = s.value; redraw(); } },
           gameOpts(ex.games, 'Todos los juegos').map(function (o) { return h('option', { value: o[0], text: o[1] }); }));
-        return h('div', { class: 'tools' }, s);
+        var eb = h('button', { class: 'btn sm', text: 'Editar precios del juego', onclick: function () {
+          var g = ex.games.filter(function (x) { return x.id === state.game; })[0];
+          if (!g) { toast('Primero elige un juego en el filtro', true); return; }
+          pricesEditor(g, function () { location.reload(); });
+        } });
+        return h('div', { class: 'tools' }, s, has('catalog.write') ? eb : null);
       },
       actions: function (r, ex, reload) {
         if (!has('catalog.write')) return null;
@@ -360,6 +366,9 @@
       var sel = h('select', { 'aria-label': 'Juego en G2Bulk' }, h('option', { value: '', text: 'Cargando juegos…' }));
       var margin = h('input', { type: 'number', min: '0', max: '500', step: '1', value: '25', 'aria-label': 'Margen en porcentaje' });
       var auto = h('input', { type: 'checkbox' });
+      var reprice = h('input', { type: 'checkbox' });
+      var pauseM = h('input', { type: 'checkbox' });
+      var pub = h('input', { type: 'checkbox' });
       var msg = h('p', { class: 'msg', role: 'status' });
       var prev = h('div', { class: 'alist' });
       api('provider/games').then(function (rows) {
@@ -382,18 +391,93 @@
         h('label', { text: 'Juego en G2Bulk' }), sel,
         h('label', { text: 'Margen para los paquetes nuevos (%)' }), margin,
         h('label', { class: 'chk' }, auto, ' Poner entrega automática en todos los paquetes importados'),
+        h('label', { class: 'chk' }, reprice, ' Recalcular también el precio de los que ya existen (costo + margen)'),
+        h('label', { class: 'chk' }, pauseM, ' Pausar los paquetes que ya no están en G2Bulk'),
+        h('label', { class: 'chk' }, pub, ' Publicar los nuevos (si no, quedan en borrador)'),
         msg, prev,
         h('div', { class: 'row' },
           h('button', { type: 'button', class: 'btn ghost', text: 'Cerrar', onclick: close }),
           h('button', { type: 'button', class: 'btn', text: 'Importar', onclick: function () {
             if (!sel.value) { msg.textContent = 'Elige el juego de G2Bulk.'; return; }
             msg.textContent = 'Importando…';
-            api('provider/import', { body: { game_id: game.id, game: sel.value, margin_pct: Number(margin.value), auto: auto.checked } }).then(function (r) {
-              toast('Actualizados ' + r.updated + ' · nuevos ' + r.created); close(); reload();
+            api('provider/import', { body: { game_id: game.id, game: sel.value, margin_pct: Number(margin.value), auto: auto.checked, reprice: reprice.checked, pause_missing: pauseM.checked, publish: pub.checked } }).then(function (r) {
+              toast('Actualizados ' + r.updated + ' · nuevos ' + r.created + (r.paused ? ' · pausados ' + r.paused : '')); close(); reload();
             }).catch(function (e) { msg.textContent = e.message; });
           } })));
     });
   }
+
+  // ---------- Editor de precios de un juego: todos los paquetes en una sola pantalla ----------
+  function pricesEditor(game, reload) {
+    openDialog(function (dlg, close) {
+      var msg = h('p', { class: 'msg', role: 'status' });
+      var box = h('div', { class: 'pe-list' });
+      var zbox = h('div', { class: 'pe-z' });
+      var zs = {};
+      CTRY_KEYS.forEach(function (k) {
+        zs[k] = h('input', { type: 'checkbox', checked: true });
+        zbox.append(h('label', { class: 'chk' }, zs[k], ' ' + (k === 'GL' ? 'Resto del mundo' : CTRY[k])));
+      });
+      var mg = h('input', { type: 'number', min: '0', max: '500', step: '1', value: '25', 'aria-label': 'Margen en porcentaje' });
+      var rows = [];
+      function zones() { return CTRY_KEYS.filter(function (k) { return zs[k].checked; }); }
+      function stat(r) {
+        var cost = Number(r.p.cost), pr = Number(r.inp.value), out = '';
+        if (cost > 0 && pr > 0) {
+          var m = Math.round((pr - cost) / cost * 100);
+          out = (pr < cost ? 'Pierdes ' + usd(cost - pr) : 'Ganas ' + usd(pr - cost) + ' (' + m + '%)');
+          r.info.className = 'pe-m ' + (pr < cost ? 'bad' : m < 5 ? 'warn' : 'ok');
+        } else { r.info.className = 'pe-m'; }
+        r.info.textContent = out;
+        r.row.classList.toggle('chg', r.dirty());
+      }
+      function load() {
+        box.replaceChildren(h('p', { class: 'muted', text: 'Cargando…' }));
+        Promise.all([api('products'), api('prices')]).then(function (x) {
+          var mine = x[0].filter(function (p) { return p.game_id === game.id; }).sort(function (a, b) { return Number(a.price_usd) - Number(b.price_usd); });
+          var ve = {}; x[1].forEach(function (z) { if (z.country === 'VE') ve[z.product_id] = Number(z.price_usd); });
+          rows = []; box.replaceChildren();
+          if (!mine.length) { box.append(h('div', { class: 'empty', text: 'Este juego aún no tiene paquetes.' })); return; }
+          mine.forEach(function (p) {
+            var base = ve[p.id] != null ? ve[p.id] : Number(p.price_usd);
+            var inp = h('input', { type: 'number', step: '0.01', min: '0.01', value: base.toFixed(2), 'aria-label': 'Precio de ' + p.name });
+            var st = h('select', { 'aria-label': 'Estado de ' + p.name }, [['active', 'Activo'], ['paused', 'Pausado'], ['draft', 'Borrador']].map(function (o) { return h('option', { value: o[0], text: o[1] }); }));
+            st.value = p.status;
+            var info = h('small', { class: 'pe-m' });
+            var row = h('div', { class: 'pe-row' },
+              h('div', { class: 'pe-n' }, h('b', { text: p.name }), h('small', { text: p.cost != null && Number(p.cost) > 0 ? 'Costo ' + usd(p.cost) : 'Sin costo' })),
+              h('label', { class: 'pe-p' }, h('span', { text: '$' }), inp), st, info);
+            var r = { p: p, inp: inp, st: st, info: info, row: row, base: base, dirty: function () { return Number(inp.value) !== Number(base.toFixed(2)) || st.value !== p.status; } };
+            inp.addEventListener('input', function () { stat(r); }); st.addEventListener('change', function () { stat(r); });
+            stat(r); rows.push(r); box.append(row);
+          });
+        }).catch(function (e) { box.replaceChildren(); msg.textContent = e.message; });
+      }
+      load();
+      dlg.append(h('h2', { text: 'Precios · ' + game.name }),
+        h('p', { class: 'muted', text: 'Cambia el precio (en USD) y el estado de cada paquete. Los cambios se aplican a las zonas marcadas. Los precios en bolívares se calculan con la tasa del día.' }),
+        h('div', { class: 'pe-tools' }, h('b', { text: 'Aplicar a:' }), zbox),
+        h('div', { class: 'pe-tools' }, h('b', { text: 'Margen sobre el costo (%)' }), mg,
+          h('button', { type: 'button', class: 'btn ghost sm', text: 'Poner precio = costo + margen', onclick: function () {
+            if (!zones().length) { msg.textContent = 'Marca al menos una zona.'; return; }
+            if (!confirm('Esto reemplaza el precio de TODOS los paquetes con costo de este juego. ¿Seguro?')) return;
+            msg.textContent = 'Aplicando…';
+            api('prices/margin', { body: { game_id: game.id, margin_pct: Number(mg.value), zones: zones() } }).then(function (r) { toast('Margen aplicado a ' + r.saved + ' paquetes'); msg.textContent = ''; load(); }).catch(function (e) { msg.textContent = e.message; });
+          } })),
+        msg, box,
+        h('div', { class: 'row' },
+          h('button', { type: 'button', class: 'btn ghost', text: 'Cerrar', onclick: function () { close(); reload(); } }),
+          h('button', { type: 'button', class: 'btn', text: 'Guardar cambios', onclick: function () {
+            var ch = rows.filter(function (r) { return r.dirty(); });
+            if (!ch.length) { msg.textContent = 'No hay cambios.'; return; }
+            if (!zones().length) { msg.textContent = 'Marca al menos una zona.'; return; }
+            msg.textContent = 'Guardando…';
+            api('prices/bulk', { body: { game_id: game.id, zones: zones(), items: ch.map(function (r) { return { id: r.p.id, price: r.inp.value, status: r.st.value }; }) } })
+              .then(function (r) { toast('Guardados ' + r.saved + ' paquetes'); msg.textContent = ''; load(); }).catch(function (e) { msg.textContent = e.message; });
+          } })));
+    });
+  }
+
 
   // ---------- Logo del juego: se elige de la galería, se recorta cuadrado a 512 px y se sube ----------
   function pickLogo(game, reload) {
