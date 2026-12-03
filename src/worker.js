@@ -690,6 +690,7 @@ const RES = {
       icon_url: { t: "text", label: "Logo (enlace https://…)", max: 300, re: /^(https:\/\/|\/img\/)[^\s"'<>]+$/ },
       required_fields: { t: "fields", label: "Datos requeridos", def: ["player_id"] },
       status: { t: "enum", label: "Estado", list: ST, def: "draft" },
+      provider_game: { t: "text", label: "Código del juego en G2Bulk", max: 40, re: /^[A-Za-z0-9_-]{1,40}$/ },
       sort_order: { t: "num", label: "Orden", int: true, min: 0, max: 9999, def: 100 },
     },
   },
@@ -699,12 +700,11 @@ const RES = {
       game_id: { t: "uuid", label: "Juego", req: true },
       sku: { t: "text", label: "SKU", max: 60, upper: true, once: true, re: /^[A-Z0-9_-]{3,60}$/ },
       name: { t: "text", label: "Nombre del paquete", req: true, max: 80 },
-      external_sku: { t: "text", label: "SKU del proveedor", max: 80 },
+      external_sku: { t: "text", label: "Nombre del paquete en G2Bulk", max: 80 },
       cost: { t: "num", label: "Costo", min: 0, max: 1000000, def: 0 },
       cost_currency: { t: "enum", label: "Moneda del costo", list: ["USD", "VES", "USDT"], def: "USD" },
       price_usd: { t: "num", label: "Precio en USD", req: true, min: 0, max: 100000 },
       delivery_type: { t: "enum", label: "Entrega", list: ["manual", "code", "api"], def: "manual" },
-      provider_offer_id: { t: "num", label: "ID de oferta GamesDrop", int: true, min: 1, max: 999999999 },
       old_price_usd: { t: "num", label: "Precio anterior (USD)", min: 0.01, max: 100000 },
       status: { t: "enum", label: "Estado", list: ST, def: "active" },
     },
@@ -1203,7 +1203,9 @@ async function admin(env, request, url) {
   if (a === "refunds" && !b && m === "GET") return refundsList(env, ctx);
   if (a === "refunds" && b && c && m === "POST") return refundDecide(env, ctx, b, c);
   if (a === "provider" && !b && m === "GET") return providerInfo(env, ctx);
-  if (a === "provider" && b === "offers" && m === "POST") return providerOffers(env, ctx, await readBody(request));
+  if (a === "provider" && b === "games" && m === "GET") return providerGames(env, ctx);
+  if (a === "provider" && b === "catalog" && m === "POST") return providerCatalog(env, ctx, await readBody(request));
+  if (a === "provider" && b === "import" && m === "POST") { limit(`pimp:${ctx.user.id}`, 10, 60000); return providerImport(env, ctx, await readBody(request)); }
   if (a === "deliveries" && !b && m === "GET") return deliveriesList(env, ctx, url);
   if (a === "deliveries" && b && c && m === "POST") return deliveryAction(env, ctx, b, c);
   if (a === "audit" && m === "GET") return auditList(env, ctx);
@@ -1338,96 +1340,143 @@ async function health(env) {
 }
 
 // ======================================================================
-//  PROVEEDOR DE RECARGAS (GamesDrop) y entrega automática
-//  Secretos en Cloudflare: GAMESDROP_TOKEN. PROVIDER_LIVE=1 activa las compras reales
+//  PROVEEDOR DE RECARGAS (G2Bulk) y entrega automática
+//  Secreto en Cloudflare: G2BULK_API_KEY. PROVIDER_LIVE=1 activa las compras reales
 //  (sin eso, los pedidos quedan en "manual" y nunca se gasta saldo del proveedor).
 // ======================================================================
-const gdConfigured = (env) => !!env.GAMESDROP_TOKEN;
+const gdConfigured = (env) => !!env.G2BULK_API_KEY;
 const gdLive = (env) => gdConfigured(env) && String(env.PROVIDER_LIVE || "") === "1";
 
 class GdError extends Error {
   constructor(code, message, retry) { super(message || code); this.code = code; this.retry = !!retry; }
 }
 
-async function gd(env, path, body, method = "POST") {
-  if (!gdConfigured(env)) throw new GdError("SIN_TOKEN", "Falta GAMESDROP_TOKEN", false);
-  const base = String(env.GAMESDROP_URL || "https://partner.gamesdrop.io").replace(/\/+$/, "");
-  const ctl = new AbortController();
-  const timer = setTimeout(() => ctl.abort(), 15000);
-  let res, j;
-  try {
-    res = await fetch(`${base}/api/v1/${path}`, {
-      method,
-      headers: { authorization: env.GAMESDROP_TOKEN, "content-type": "application/json" },
-      body: method === "GET" ? undefined : JSON.stringify(body || {}),
-      signal: ctl.signal,
-    });
-    j = await res.json().catch(() => null);
-  } catch (e) {
-    throw new GdError("RED", "Sin respuesta del proveedor", true);
-  } finally { clearTimeout(timer); }
-  const err = j && j.error;
-  if (!res.ok || err) {
-    const code = String((err && (err.code || err)) || `HTTP_${res.status}`).toUpperCase();
-    const msg = (err && err.message) || code;
-    throw new GdError(code, String(msg).slice(0, 200), res.status >= 500 || code === "SERVICE_UNAVAILABLE");
-  }
-  return j || {};
+// Cliente de G2Bulk (https://api.g2bulk.com). La llave va solo en el servidor (cabecera X-API-Key).
+async function gd(env, path, body, method = "POST", { auth = true, idem = null } = {}) {
+  if (auth && !gdConfigured(env)) throw new GdError("SIN_TOKEN", "Falta G2BULK_API_KEY", false);
+  const base = String(env.G2BULK_URL || "https://api.g2bulk.com").replace(/\/+$/, "");
+  const headers = { accept: "application/json" };
+  if (auth) headers["x-api-key"] = env.G2BULK_API_KEY;
+  if (body) headers["content-type"] = "application/json";
+  if (idem) headers["x-idempotency-key"] = idem;
+  const ac = new AbortController();
+  const tm = setTimeout(() => ac.abort(), 15000);
+  let res, txt;
+  try { res = await fetch(base + path, { method, headers, body: body ? JSON.stringify(body) : undefined, signal: ac.signal }); txt = await res.text(); }
+  catch (e) { throw new GdError("RED", "G2Bulk no respondió", true); }
+  finally { clearTimeout(tm); }
+  let j = null;
+  try { j = txt ? JSON.parse(txt) : null; } catch (e) { j = null; }
+  if (res.ok) return j || {};
+  const msg = String((j && (j.message || j.error || (j.detail && j.detail.message))) || txt || "").slice(0, 200);
+  const m = msg.toLowerCase();
+  if (res.status === 401) throw new GdError("INVALID_TOKEN", msg, false);
+  if (res.status === 403) throw new GdError("PERMISSION_DENIED", msg, false);
+  if (res.status === 404) throw new GdError("NOT_FOUND", msg, false);
+  if (res.status === 429 || res.status >= 500) throw new GdError("SERVICE_UNAVAILABLE", msg, true);
+  if (m.includes("enough balance")) throw new GdError("INSUFFICIENT_BALANCE", msg, true);
+  if (m.includes("enough stock") || m.includes("out of stock")) throw new GdError("OUT_OF_STOCK", msg, true);
+  if (m.includes("invalid player")) throw new GdError("INVALID_PLAYER", msg, false);
+  throw new GdError("BAD_REQUEST", msg, false);
 }
 
-const firstRow = (r) => (r && Array.isArray(r.rows) && r.rows[0]) || (r && r.data) || r || {};
+const gdName = (s) => String(s || "").toLowerCase().replace(/diamonds?|diamantes?|[^a-z0-9]+/g, "");
+const gameCode = (s) => { s = String(s || "").trim(); if (!/^[A-Za-z0-9_-]{1,40}$/.test(s)) throw bad("Código de juego no válido."); return s; };
 
 async function providerInfo(env, ctx) {
   need(ctx, "stats");
-  const out = { configured: gdConfigured(env), live: gdLive(env), balance: null, currency: null, min_balance: Number(env.PROVIDER_MIN_BALANCE) || 20, low: false, error: null };
+  const out = { configured: gdConfigured(env), live: gdLive(env), balance: null, currency: "USD", min_balance: Number(env.PROVIDER_MIN_BALANCE) || 20, low: false, error: null };
   if (!out.configured) return json(out);
   try {
-    const b = await gd(env, "offers/balance", null, "GET");
+    const b = await gd(env, "/v1/getMe", null, "GET");
     out.balance = b.balance == null ? null : Number(b.balance);
-    out.currency = b.currency || null;
     out.low = out.balance != null && out.balance < out.min_balance;
   } catch (e) { out.error = e.code || "error"; }
   return json(out);
 }
 
-async function providerOffers(env, ctx, body) {
+// Lista de juegos de G2Bulk (para elegir el código al conectar un juego).
+async function providerGames(env, ctx) {
   need(ctx, "catalog.write");
-  const search = String((body && body.search) || "").trim().slice(0, 60);
-  if (search.length < 2) throw bad("Escribe al menos 2 letras para buscar.");
-  if (!gdConfigured(env)) throw bad("El proveedor aún no está configurado (falta GAMESDROP_TOKEN en Cloudflare).", 409);
   let r;
-  try { r = await gd(env, "offers/sync", { search, limit: 20, page: 1 }); }
-  catch (e) { throw bad(`El proveedor respondió: ${e.code}`, 502); }
-  const rows = Array.isArray(r.rows) ? r.rows : [];
-  return json(rows.slice(0, 20).map((o) => ({
-    offer_id: Number(o.offerGroupId), name: String(o.offerGroupName || o.productName || "").slice(0, 120),
-    product: String(o.productName || "").slice(0, 80), price: Number(o.price), currency: o.currency || null,
-    in_stock: o.inStock !== false, needs_server: !!o.isRequiredGameServerId,
-  })).filter((o) => Number.isFinite(o.offer_id)));
+  try { r = await gd(env, "/v1/games", null, "GET", { auth: false }); }
+  catch (e) { throw bad(`G2Bulk respondió: ${e.code}`, 502); }
+  const rows = Array.isArray(r.games) ? r.games : [];
+  return json(rows.map((g) => ({ code: String(g.code || "").slice(0, 40), name: String(g.name || g.title || g.code || "").slice(0, 80) })).filter((g) => /^[A-Za-z0-9_-]{1,40}$/.test(g.code)));
+}
+
+async function g2Catalogue(env, code) {
+  const r = await gd(env, `/v1/games/${encodeURIComponent(code)}/catalogue`, null, "GET", { auth: false });
+  return (Array.isArray(r.catalogues) ? r.catalogues : [])
+    .map((c) => ({ name: String(c.name || "").trim().slice(0, 80), amount: Number(c.amount) }))
+    .filter((c) => c.name && Number.isFinite(c.amount) && c.amount > 0);
+}
+async function g2CatalogueAdmin(env, code) {
+  try { return await g2Catalogue(env, code); } catch (e) { throw bad(`G2Bulk respondió: ${e.code || "error"}`, 502); }
+}
+
+// Vista previa del catálogo de un juego (costos de G2Bulk).
+async function providerCatalog(env, ctx, body) {
+  need(ctx, "catalog.write");
+  return json(await g2CatalogueAdmin(env, gameCode(body && body.game)));
+}
+
+// Importa los paquetes de un juego de G2Bulk: actualiza el costo de los que ya existen y crea los nuevos en borrador
+// con costo + margen. Nunca toca el precio de venta de un paquete que ya existe.
+async function providerImport(env, ctx, body) {
+  need(ctx, "catalog.write");
+  const gameId = uuidOrFail(body && body.game_id);
+  const code = gameCode(body && body.game);
+  const margin = Number(body && body.margin_pct);
+  if (!Number.isFinite(margin) || margin < 0 || margin > 500) throw bad("El margen debe estar entre 0 y 500 %.");
+  const auto = !!(body && body.auto);
+  const games = await sb(env, `games?id=eq.${gameId}&select=id,slug`, { service: true });
+  if (!games.length) throw bad("Juego no encontrado.", 404);
+  const cat = await g2CatalogueAdmin(env, code);
+  if (!cat.length) throw bad("G2Bulk no devolvió paquetes para ese juego.", 404);
+  await sb(env, `games?id=eq.${gameId}`, { method: "PATCH", service: true, body: { provider_game: code } });
+  const mine = await sb(env, `products?game_id=eq.${gameId}&select=id,name,external_sku`, { service: true });
+  const byExt = new Map(), byName = new Map();
+  for (const p of mine) { if (p.external_sku) byExt.set(gdName(p.external_sku), p); byName.set(gdName(p.name), p); }
+  let updated = 0, created = 0;
+  for (const c of cat) {
+    const key = gdName(c.name);
+    const hit = byExt.get(key) || byName.get(key);
+    const patch = { cost: c.amount, cost_currency: "USD", external_sku: c.name };
+    if (auto) patch.delivery_type = "api";
+    if (hit) { await sb(env, `products?id=eq.${hit.id}`, { method: "PATCH", service: true, body: patch }); updated++; continue; }
+    const price = Math.ceil(c.amount * (1 + margin / 100) * 100) / 100;
+    const sku = `${games[0].slug}-${c.name}`.toUpperCase().replace(/[^A-Z0-9]+/g, "-").slice(0, 48).replace(/-+$/, "") + "-" + rnd(3);
+    await sb(env, "products", { method: "POST", service: true, headers: { prefer: "return=minimal" }, body: { sku, game_id: gameId, name: c.name.slice(0, 80), price_usd: price, status: "draft", delivery_type: auto ? "api" : "manual", ...patch } });
+    created++;
+  }
+  await audit(env, ctx.user.id, "provider.import", "games", gameId, null, { game: code, margin, updated, created, auto });
+  return json({ updated, created, total: cat.length });
 }
 
 // Verificación opcional del ID de jugador (solo informativa: el proveedor puede fallar sin que el ID sea malo).
 async function checkPlayer(env, request) {
   const user = await needUser(env, request);
   limit(`chk:${user.id}`, 12, 60000);
-  if (!gdLive(env)) return json({ status: "unavailable" });
+  if (!gdConfigured(env)) return json({ status: "unavailable" });
   const b = await readBody(request);
   const pid = String(b.player_id || "").trim().slice(0, 64);
   if (!pid) throw bad("Escribe el ID del jugador.");
-  const rows = await sb(env, `products?id=eq.${uuidOrFail(b.product_id)}&status=eq.active&select=provider_offer_id,delivery_type`, { service: true });
-  if (!rows.length || rows[0].delivery_type !== "api" || !rows[0].provider_offer_id) return json({ status: "unavailable" });
-  const req = { offerId: Number(rows[0].provider_offer_id), gameUserId: pid };
+  const rows = await sb(env, `products?id=eq.${uuidOrFail(b.product_id)}&status=eq.active&select=delivery_type,external_sku,games(provider_game)`, { service: true });
+  const game = rows.length && rows[0].delivery_type === "api" && rows[0].games ? rows[0].games.provider_game : null;
+  if (!game) return json({ status: "unavailable" });
+  const req = { game, user_id: pid };
   const srv = String(b.server || "").trim().slice(0, 64);
-  if (srv) req.gameServerId = srv;
+  if (srv) req.server_id = srv;
   try {
-    const r = await gd(env, "offers/check-game-data", req);
-    if (r.status === "VALID") return json({ status: "valid", nickname: r.gameUserLogin ? String(r.gameUserLogin).slice(0, 60) : null });
-    return json({ status: "invalid", message: String(r.message || "").slice(0, 120) || null });
+    const r = await gd(env, "/v1/games/checkPlayerId", req, "POST", { auth: false });
+    if (r.valid === "valid") return json({ status: "valid", nickname: r.name ? String(r.name).slice(0, 60) : null });
+    return json({ status: "invalid", message: null });
   } catch (e) { return json({ status: "unavailable" }); }
 }
 
-const GD_OK = ["COMPLETED", "DELIVERED"];
-const GD_FAIL = ["CANCELED", "CANCELLED", "FAILED", "REFUND", "REFUNDED"];
+const GD_OK = ["COMPLETED"];
+const GD_FAIL = ["FAILED", "CANCELLED", "CANCELED", "REFUNDED"];
 const RETRY_SECS = [60, 120, 300, 900, 1800];
 
 async function fset(env, id, status, o = {}) {
@@ -1437,51 +1486,43 @@ async function fset(env, id, status, o = {}) {
   });
 }
 
-// Un paso de la entrega: consulta el estado si ya se envió; si no, cotiza, valida y compra.
+// Un paso de la entrega: consulta el estado si ya se envió; si no, cotiza y compra con llave de idempotencia.
 async function stepFulfillment(env, f) {
-  const orders = await sb(env, `orders?id=eq.${f.order_id}&select=id,amount_usd,status,player_details,products(delivery_type,provider_offer_id)`, { service: true });
+  const orders = await sb(env, `orders?id=eq.${f.order_id}&select=id,amount_usd,status,player_details,products(delivery_type,external_sku,games(provider_game))`, { service: true });
   const o = orders[0];
   if (!o || !["delivering", "paid"].includes(o.status)) return; // el pedido ya fue resuelto por otra vía
   const prod = o.products || {};
-  const offerId = Number(f.offer_id || prod.provider_offer_id);
-  const auto = prod.delivery_type === "api" && Number.isFinite(offerId) && offerId > 0;
-  if (!auto) return fset(env, f.id, "manual", { error: "sin_oferta_del_proveedor" });
+  const game = prod.games && prod.games.provider_game;
+  const sku = String(prod.external_sku || "").trim();
+  if (!(prod.delivery_type === "api" && game && sku)) return fset(env, f.id, "manual", { error: "sin_oferta_del_proveedor" });
   if (!gdLive(env) && !f.provider_order_id) return fset(env, f.id, "manual", { error: gdConfigured(env) ? "modo_prueba" : "proveedor_sin_configurar" });
 
   try {
-    // 1) Si ya hay (o pudo haber) una compra, solo se consulta; nunca se compra de nuevo con otro id.
     let st = null;
-    if (f.provider_order_id || f.attempts > 0 || f.status === "submitted") {
-      try { st = await gd(env, "offers/order-status", { transactionId: f.transaction_id }); }
-      catch (e) { if (f.provider_order_id) throw e; /* no existe todavía: se compra abajo */ }
-    }
-    if (!st) {
-      const q = firstRow(await gd(env, "offers/find-one", { offerId, quantity: 1 }));
-      const price = Number(q.price);
-      if (!Number.isFinite(price) || price <= 0) return fset(env, f.id, "manual", { error: "precio_proveedor_invalido" });
-      if (q.inStock === false) return fset(env, f.id, "manual", { error: "sin_stock" });
-      if (!["USD", "USDT"].includes(String(q.currency || "USD").toUpperCase())) return fset(env, f.id, "manual", { error: "moneda_proveedor_no_usd" });
-      if (price > Number(o.amount_usd)) return fset(env, f.id, "manual", { error: "costo_mayor_al_precio", cost: price, cur: q.currency || "USD" });
+    if (f.provider_order_id) {
+      const r = await gd(env, `/v1/games/orders/${encodeURIComponent(f.provider_order_id)}`, null, "GET");
+      st = r.order || {};
+    } else {
+      const cat = await g2Catalogue(env, game);
+      const q = cat.find((c) => c.name.toLowerCase() === sku.toLowerCase());
+      if (!q) return fset(env, f.id, "manual", { error: "paquete_no_existe_en_proveedor" });
+      if (q.amount > Number(o.amount_usd)) return fset(env, f.id, "manual", { error: "costo_mayor_al_precio", cost: q.amount, cur: "USD" });
       const pd = o.player_details || {};
-      const customer = { gameUserId: String(pd.player_id || "") };
-      if (pd.server) customer.gameServerId = String(pd.server);
-      const body = { offerId, price, quantity: 1, transactionId: f.transaction_id, customer };
-      if (q.productOfferId != null) body.productOfferId = q.productOfferId;
-      try { st = await gd(env, "offers/create-order", body); }
-      catch (e) {
-        if (e.code !== "TRANSACTION_DUPLICATE") throw e;
-        st = await gd(env, "offers/order-status", { transactionId: f.transaction_id });
-      }
-      await fset(env, f.id, "submitted", { order: st.orderId != null ? String(st.orderId) : null, pstatus: st.status || "SUBMITTED", cost: price, cur: String(q.currency || "USD").toUpperCase(), retry: 30 });
+      const req = { catalogue_name: q.name, player_id: String(pd.player_id || ""), remark: `nexora ${String(o.id).slice(0, 8)}` };
+      if (pd.server) req.server_id = String(pd.server);
+      const r = await gd(env, `/v1/games/${encodeURIComponent(game)}/order`, req, "POST", { idem: f.id }); // f.id (uuid, 36 caracteres): un reintento nunca compra dos veces
+      st = r.order || {};
+      await fset(env, f.id, "submitted", { order: st.order_id != null ? String(st.order_id) : null, pstatus: st.status || "PENDING", cost: Number.isFinite(Number(st.price)) && Number(st.price) > 0 ? Number(st.price) : q.amount, cur: "USD", retry: 30 });
     }
     const s = String(st.status || "").toUpperCase();
-    const pid = st.orderId != null ? String(st.orderId) : null;
+    const pid = st.order_id != null ? String(st.order_id) : f.provider_order_id || null;
     if (GD_OK.includes(s)) return fset(env, f.id, "completed", { order: pid, pstatus: s });
-    if (GD_FAIL.includes(s)) return fset(env, f.id, "failed", { order: pid, pstatus: s, error: String(st.failureReason || st.failureCode || s).slice(0, 200) });
-    return fset(env, f.id, "submitted", { order: pid, pstatus: s || "PROCESSING", retry: 30 });
+    if (GD_FAIL.includes(s)) return fset(env, f.id, "failed", { order: pid, pstatus: s, error: String(st.message || st.remark || s).slice(0, 200) });
+    return fset(env, f.id, "submitted", { order: pid, pstatus: s || "PENDING", retry: 30 });
   } catch (e) {
     const code = e instanceof GdError ? e.code : "ERROR";
-    const retryable = e instanceof GdError ? (e.retry || code === "WRONG_PRICE") : true;
+    const retryable = e instanceof GdError ? e.retry : true;
+    if (f.provider_order_id) return fset(env, f.id, "submitted", { error: code, retry: 60 }); // ya comprado: solo se sigue consultando
     if (!retryable || f.attempts + 1 >= RETRY_SECS.length) return fset(env, f.id, "failed", { error: code });
     return fset(env, f.id, "queued", { error: code, retry: RETRY_SECS[Math.min(f.attempts, RETRY_SECS.length - 1)] });
   }

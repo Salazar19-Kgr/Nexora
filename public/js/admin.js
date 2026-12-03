@@ -196,10 +196,12 @@
       values: function (r) { return Object.assign({}, r, { required_fields: (r.required_fields || []).join(',') }); },
       actions: function (r, ex, reload) {
         if (!has('catalog.write')) return null;
-        return h('button', { class: 'btn sm', text: r.icon_url ? 'Cambiar logo' : 'Subir logo', onclick: function () { pickLogo(r, reload); } });
+        return h('div', { class: 'aact wrap2' },
+          h('button', { class: 'btn sm', text: r.icon_url ? 'Cambiar logo' : 'Subir logo', onclick: function () { pickLogo(r, reload); } }),
+          h('button', { class: 'btn ghost sm', text: 'Importar de G2Bulk', onclick: function () { g2Dialog(r, reload); } }));
       },
       item: function (r) {
-        return { title: r.name, sub: r.category + ' · /' + r.slug + (r.icon_url ? ' · con logo' : ' · sin logo'), chips: ['Orden ' + r.sort_order, 'Datos: ' + (r.required_fields || []).join(' + ')], badge: ES.pub[r.status] };
+        return { title: r.name, sub: r.category + ' · /' + r.slug + (r.icon_url ? ' · con logo' : ' · sin logo'), chips: ['Orden ' + r.sort_order, r.provider_game ? 'G2Bulk: ' + r.provider_game : null, 'Datos: ' + (r.required_fields || []).join(' + ')], badge: ES.pub[r.status] };
       },
       fields: function (row) {
         return [
@@ -225,8 +227,7 @@
       actions: function (r, ex, reload) {
         if (!has('catalog.write')) return null;
         return h('div', { class: 'aact wrap2' },
-          h('button', { class: 'btn sm', text: 'Precios por país', onclick: function () { pricesDialog(r, ex.prices, reload); } }),
-          has('catalog.write') ? h('button', { class: 'btn ghost sm', text: 'Buscar en GamesDrop', onclick: function () { offersDialog(r, reload); } }) : null);
+          h('button', { class: 'btn sm', text: 'Precios por país', onclick: function () { pricesDialog(r, ex.prices, reload); } }));
       },
       filter: function (r, state) { return !state.game || r.game_id === state.game; },
       newValues: function (state) { return state.game ? { game_id: state.game } : null; },
@@ -234,7 +235,7 @@
         var margin = r.cost != null && r.cost_currency === 'USD' && Number(r.cost) > 0 ? 'Margen ' + usd(r.price_usd - r.cost) : null;
         return {
           title: r.name, sub: (r.games ? r.games.name : 'Juego') + ' · ' + r.sku,
-          chips: [pricesChip(r, ex)].concat(['Venezuela ' + usd(r.price_usd), r.cost != null ? 'Costo ' + Number(r.cost) + ' ' + r.cost_currency : null, margin, ES.delivery[r.delivery_type] || r.delivery_type, r.provider_offer_id ? 'GamesDrop #' + r.provider_offer_id : null, Number(r.old_price_usd) > Number(r.price_usd) ? 'Antes ' + usd(r.old_price_usd) : null]),
+          chips: [pricesChip(r, ex)].concat(['Venezuela ' + usd(r.price_usd), r.cost != null ? 'Costo ' + Number(r.cost) + ' ' + r.cost_currency : null, margin, ES.delivery[r.delivery_type] || r.delivery_type, r.delivery_type === 'api' && r.external_sku ? 'G2Bulk: ' + r.external_sku : null, Number(r.old_price_usd) > Number(r.price_usd) ? 'Antes ' + usd(r.old_price_usd) : null]),
           badge: ES.pub[r.status]
         };
       },
@@ -249,8 +250,7 @@
           { k: 'delivery_type', label: 'Entrega', type: 'select', opts: [['manual', 'Manual (tú la haces)'], ['code', 'Códigos'], ['api', 'API del proveedor']], def: 'manual' },
           { k: 'status', label: 'Estado', type: 'select', opts: PUB_OPTS, def: 'draft', hint: 'Actívalo cuando tengas con qué entregarlo.' },
           { k: 'sku', label: 'SKU', max: 60, upper: true, disabled: !!row, hint: row ? '' : 'Déjalo vacío y se genera solo.' },
-          { k: 'external_sku', label: 'SKU del proveedor (opcional)', max: 80 },
-          { k: 'provider_offer_id', label: 'ID de oferta en GamesDrop', type: 'number', step: '1', hint: 'Para entrega automática: pon “API del proveedor” arriba y aquí el ID. Mejor usa el botón “Buscar en GamesDrop” de la tarjeta.' }
+          { k: 'external_sku', label: 'Nombre del paquete en G2Bulk', max: 80, hint: 'Igual que en el catálogo de G2Bulk (ej: 55, Weekly). Lo llena solo “Importar de G2Bulk” en Juegos.' }
         ];
       }
     },
@@ -354,32 +354,44 @@
     }
   };
 
-  // ---------- GamesDrop: buscar la oferta de un paquete ----------
-  function offersDialog(prod, reload) {
+  // ---------- G2Bulk: importar paquetes y costos de un juego ----------
+  function g2Dialog(game, reload) {
     openDialog(function (dlg, close) {
-      var q = h('input', { type: 'search', placeholder: 'Ej: Free Fire 100 diamantes', 'aria-label': 'Buscar en GamesDrop', autocomplete: 'off' });
-      var out = h('div', { class: 'alist' });
+      var sel = h('select', { 'aria-label': 'Juego en G2Bulk' }, h('option', { value: '', text: 'Cargando juegos…' }));
+      var margin = h('input', { type: 'number', min: '0', max: '500', step: '1', value: '25', 'aria-label': 'Margen en porcentaje' });
+      var auto = h('input', { type: 'checkbox' });
       var msg = h('p', { class: 'msg', role: 'status' });
-      function search() {
-        msg.textContent = ''; out.replaceChildren(h('p', { class: 'muted', text: 'Buscando…' }));
-        api('provider/offers', { body: { search: q.value } }).then(function (rows) {
-          out.replaceChildren();
-          if (!rows.length) out.append(h('div', { class: 'empty', text: 'Sin resultados. Prueba con otras palabras.' }));
-          rows.forEach(function (o) {
-            out.append(h('div', { class: 'arow' },
-              h('div', { class: 'ainfo' }, h('b', { text: o.name || o.product }), chips([o.price + ' ' + (o.currency || ''), o.in_stock ? 'Con stock' : 'Sin stock', o.needs_server ? 'Pide servidor' : null, '#' + o.offer_id])),
-              h('button', { type: 'button', class: 'btn sm', text: 'Usar', onclick: function () {
-                var body = { provider_offer_id: o.offer_id, delivery_type: 'api' };
-                api('products/' + prod.id, { body: body }).then(function () { toast('Oferta asignada'); close(); reload(); }).catch(function (e) { msg.textContent = e.message; });
-              } })));
-          });
-        }).catch(function (e) { out.replaceChildren(); msg.textContent = e.message; });
+      var prev = h('div', { class: 'alist' });
+      api('provider/games').then(function (rows) {
+        sel.replaceChildren(h('option', { value: '', text: 'Elige el juego…' }));
+        rows.forEach(function (g) { sel.append(h('option', { value: g.code, text: g.name + ' (' + g.code + ')' })); });
+        if (game.provider_game) sel.value = game.provider_game;
+        if (sel.value) look();
+      }).catch(function (e) { msg.textContent = e.message; });
+      function look() {
+        if (!sel.value) return;
+        prev.replaceChildren(h('p', { class: 'muted', text: 'Leyendo catálogo…' }));
+        api('provider/catalog', { body: { game: sel.value } }).then(function (rows) {
+          prev.replaceChildren(h('p', { class: 'muted small', text: rows.length + ' paquetes en G2Bulk (costo en USD)' }));
+          rows.forEach(function (c) { prev.append(h('div', { class: 'arow' }, h('div', { class: 'ainfo' }, h('b', { text: c.name }), chips(['Costo ' + c.amount])))); });
+        }).catch(function (e) { prev.replaceChildren(); msg.textContent = e.message; });
       }
-      dlg.append(h('h2', { text: 'GamesDrop · ' + prod.name }),
-        h('p', { class: 'muted', text: 'Busca la oferta y toca “Usar”. El paquete pasa a entrega automática. El precio de GamesDrop es tu costo; revisa que sea menor que tu precio de venta.' }),
-        q, h('button', { type: 'button', class: 'btn sm', text: 'Buscar', onclick: search }), msg, out,
-        h('div', { class: 'row' }, h('button', { type: 'button', class: 'btn ghost', text: 'Cerrar', onclick: close })));
-      q.addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); search(); } });
+      sel.addEventListener('change', look);
+      dlg.append(h('h2', { text: 'G2Bulk · ' + game.name }),
+        h('p', { class: 'muted', text: 'Trae los paquetes y sus costos. Los que ya existen solo actualizan el costo (tu precio no cambia). Los nuevos se crean en borrador con costo + margen.' }),
+        h('label', { text: 'Juego en G2Bulk' }), sel,
+        h('label', { text: 'Margen para los paquetes nuevos (%)' }), margin,
+        h('label', { class: 'chk' }, auto, ' Poner entrega automática en todos los paquetes importados'),
+        msg, prev,
+        h('div', { class: 'row' },
+          h('button', { type: 'button', class: 'btn ghost', text: 'Cerrar', onclick: close }),
+          h('button', { type: 'button', class: 'btn', text: 'Importar', onclick: function () {
+            if (!sel.value) { msg.textContent = 'Elige el juego de G2Bulk.'; return; }
+            msg.textContent = 'Importando…';
+            api('provider/import', { body: { game_id: game.id, game: sel.value, margin_pct: Number(margin.value), auto: auto.checked } }).then(function (r) {
+              toast('Actualizados ' + r.updated + ' · nuevos ' + r.created); close(); reload();
+            }).catch(function (e) { msg.textContent = e.message; });
+          } })));
     });
   }
 
@@ -422,14 +434,16 @@
   var DSTATUS = { queued: ['En cola', 'wait'], submitted: ['En proceso', 'wait'], completed: ['Entregado', 'ok'], failed: ['Falló', 'bad'], manual: ['Entrega manual', 'wait'] };
   var DERR = {
     modo_prueba: 'El modo real está apagado (PROVIDER_LIVE). Entrégalo a mano o actívalo y reintenta.',
-    proveedor_sin_configurar: 'Falta el token de GamesDrop en Cloudflare.',
-    sin_oferta_del_proveedor: 'Este paquete no tiene oferta de GamesDrop asignada.',
+    proveedor_sin_configurar: 'Falta G2BULK_API_KEY en Cloudflare.',
+    sin_oferta_del_proveedor: 'Este paquete o su juego no están conectados a G2Bulk (usa “Importar de G2Bulk” en Juegos).',
     costo_mayor_al_precio: 'El costo del proveedor es mayor que lo que pagó el cliente. No se compró.',
+    paquete_no_existe_en_proveedor: 'El nombre del paquete no existe en el catálogo de G2Bulk. Revisa “Nombre del paquete en G2Bulk”.',
     sin_stock: 'El proveedor no tiene stock ahora.',
+    INSUFFICIENT_BALANCE: 'No hay saldo en G2Bulk. Recarga tu cuenta y reintenta.', OUT_OF_STOCK: 'G2Bulk no tiene stock de ese paquete ahora.', INVALID_PLAYER: 'G2Bulk dice que el ID de jugador no es válido.', BAD_REQUEST: 'G2Bulk rechazó el pedido. Revisa ID, servidor y paquete.', NOT_FOUND: 'G2Bulk no encontró el paquete o el juego.',
     moneda_proveedor_no_usd: 'El proveedor cotiza en una moneda que no es USD.',
     precio_proveedor_invalido: 'El proveedor devolvió un precio inválido.',
-    INVALID_TOKEN: 'El token de GamesDrop no es válido.', PERMISSION_DENIED: 'El token no tiene permiso para comprar.',
-    OFFER_NOT_FOUND: 'La oferta ya no existe o no tiene stock.', RED: 'GamesDrop no respondió. Se reintenta solo.', SERVICE_UNAVAILABLE: 'GamesDrop no está disponible. Se reintenta solo.'
+    INVALID_TOKEN: 'La llave de G2Bulk no es válida.', PERMISSION_DENIED: 'El token no tiene permiso para comprar.',
+    OFFER_NOT_FOUND: 'La oferta ya no existe o no tiene stock.', RED: 'G2Bulk no respondió. Se reintenta solo.', SERVICE_UNAVAILABLE: 'G2Bulk no está disponible. Se reintenta solo.'
   };
   function viewDeliveries() {
     view.replaceChildren(h('p', { class: 'muted', text: 'Cargando…' }));
@@ -448,7 +462,7 @@
     [['attention', 'Por atender'], ['submitted', 'En proceso'], ['completed', 'Entregadas'], ['', 'Todas']].forEach(function (o) {
       fil.append(h('button', { type: 'button', 'data-s': o[0], text: o[1], onclick: function () { state.status = o[0]; load(); } }));
     });
-    show('Entregas', 'Recargas automáticas con GamesDrop. Aquí atiendes las que no salieron solas.', null, h('div', null, fil, list));
+    show('Entregas', 'Recargas automáticas con G2Bulk. Aquí atiendes las que no salieron solas.', null, h('div', null, fil, list));
     load();
   }
   function deliveryCard(f, reload) {
@@ -633,19 +647,19 @@
 
   // ---------- Proveedor en el Resumen ----------
   function providerCard() {
-    var box = h('div', { class: 'card' }, h('h2', { text: 'Proveedor de recargas (GamesDrop)' }), h('p', { class: 'muted', text: 'Consultando…' }));
+    var box = h('div', { class: 'card' }, h('h2', { text: 'Proveedor de recargas (G2Bulk)' }), h('p', { class: 'muted', text: 'Consultando…' }));
     api('provider').then(function (r) {
       var rows = [];
-      if (!r.configured) rows.push(h('p', { class: 'note', text: 'Sin conectar. Agrega GAMESDROP_TOKEN en Cloudflare para activar la entrega automática; mientras tanto todo se entrega a mano.' }));
+      if (!r.configured) rows.push(h('p', { class: 'note', text: 'Sin conectar. Agrega G2BULK_API_KEY en Cloudflare para activar la entrega automática; mientras tanto todo se entrega a mano.' }));
       else {
         rows.push(h('p', null, 'Modo: ', h('b', { text: r.live ? 'REAL (gasta saldo)' : 'PRUEBA (no gasta saldo)' })));
-        if (r.error) rows.push(h('p', { class: 'note', text: 'No pude leer el saldo (' + r.error + '). Revisa el token.' }));
+        if (r.error) rows.push(h('p', { class: 'note', text: 'No pude leer el saldo (' + r.error + '). Revisa la llave.' }));
         else rows.push(h('p', null, 'Saldo disponible: ', h('b', { text: (r.balance == null ? '—' : r.balance) + ' ' + (r.currency || '') })));
-        if (r.low) rows.push(h('p', { class: 'note', text: 'Saldo bajo (menos de ' + r.min_balance + '). Recarga tu cuenta de GamesDrop para no dejar pedidos sin entregar.' }));
-        if (!r.live) rows.push(h('p', { class: 'muted small', text: 'Para activar compras reales: PROVIDER_LIVE = 1 en Cloudflare, solo después de probar con la oferta 999 de pruebas.' }));
+        if (r.low) rows.push(h('p', { class: 'note', text: 'Saldo bajo (menos de ' + r.min_balance + '). Recarga tu cuenta de G2Bulk para no dejar pedidos sin entregar.' }));
+        if (!r.live) rows.push(h('p', { class: 'muted small', text: 'Para activar compras reales: PROVIDER_LIVE = 1 en Cloudflare, solo después de revisar bien los paquetes y precios.' }));
       }
-      box.replaceChildren.apply(box, [h('h2', { text: 'Proveedor de recargas (GamesDrop)' })].concat(rows));
-    }).catch(function () { box.replaceChildren(h('h2', { text: 'Proveedor de recargas (GamesDrop)' }), h('p', { class: 'muted', text: 'No disponible ahora.' })); });
+      box.replaceChildren.apply(box, [h('h2', { text: 'Proveedor de recargas (G2Bulk)' })].concat(rows));
+    }).catch(function () { box.replaceChildren(h('h2', { text: 'Proveedor de recargas (G2Bulk)' }), h('p', { class: 'muted', text: 'No disponible ahora.' })); });
     return box;
   }
 
