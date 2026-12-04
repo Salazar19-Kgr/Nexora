@@ -1362,15 +1362,18 @@
     return h('dl', { class: 'mstat' }, rows.map(function (r) { return [h('dt', { text: r[0] }), h('dd', { text: r[1] })]; }).reduce(function (a, b) { return a.concat(b); }, []));
   }
   function maintSwitch(m, again, say) {
-    var on = !!m.on, canW = has('catalog.write');
-    var cb = h('input', { type: 'checkbox', role: 'switch' }); cb.checked = on; cb.disabled = !canW;
-    cb.addEventListener('change', function () {
-      var want = cb.checked;
-      if (want && !confirm('Los visitantes verán solo la pantalla de mantenimiento hasta que lo desactives. El panel admin sigue disponible. ¿Activar?')) { cb.checked = false; return; }
-      cb.disabled = true;
-      api('maintenance', { body: { on: want } }).then(function () { toast(want ? 'Modo mantenimiento ACTIVADO' : 'Modo mantenimiento desactivado'); again(); }).catch(function (e) { cb.checked = !want; cb.disabled = false; if (say) say.textContent = e.message; else toast(e.message, true); });
+    var on = !!(m.active && m.active.on), manual = !!m.on, canW = has('catalog.write');
+    var btn = h('button', { type: 'button', class: 'mbtn ' + (manual ? 'is-on' : 'is-off') });
+    btn.append(h('span', { class: 'mdot' }), h('span', { class: 'mtxt' }, h('b', { text: manual ? 'Desactivar mantenimiento' : 'Activar mantenimiento' }), h('small', { text: manual ? 'La tienda se reabre al instante' : 'Los visitantes verán la pantalla completa' })));
+    btn.disabled = !canW;
+    btn.addEventListener('click', function () {
+      var want = !manual;
+      if (want && !confirm('Los visitantes verán solo la pantalla de mantenimiento hasta que lo desactives. El panel admin sigue disponible. ¿Activar?')) return;
+      btn.disabled = true;
+      api('maintenance', { body: { on: want } }).then(function () { toast(want ? 'Mantenimiento ACTIVADO: la tienda ya muestra la pantalla completa' : 'Mantenimiento desactivado: tienda abierta'); again(); }).catch(function (e) { btn.disabled = false; if (say) say.textContent = e.message; else toast(e.message, true); });
     });
-    return h('label', { class: 'switch' }, cb, h('span', { class: 'sw' }), h('b', { text: on ? 'ACTIVADO' : 'DESACTIVADO' }));
+    var st = h('span', { class: 'mpill ' + (on ? 'on' : 'off'), text: on ? (manual ? 'ACTIVO' : 'ACTIVO · PROGRAMADO') : 'DESACTIVADO' });
+    return h('div', { class: 'mctl' }, st, btn);
   }
   // Tarjeta corta (Resumen)
   function maintCard(m, again) {
@@ -1416,7 +1419,7 @@
           ur('discord', 'Discord', 'https://discord.gg/…'), ur('telegram', 'Telegram', 'https://t.me/…'), ur('whatsapp', 'WhatsApp', 'https://wa.me/…')),
         h('div', { class: 'card rise' }, h('h2', { text: 'Programación automática' }),
           h('p', { class: 'muted', text: 'Se activa y se desactiva solo en esas fechas, sin que tengas que entrar. El interruptor manual sigue mandando si lo activas.' }),
-          h('label', { class: 'switch' }, en, h('span', { class: 'sw' }), h('b', { text: 'Usar programación' })),
+          h('label', { class: 'chk' }, en, h('b', { text: 'Usar programación automática' })),
           h('label', { text: 'Inicio' }, st), h('label', { text: 'Fin' }, ed), h('label', { text: 'Zona horaria' }, tzs),
           m.now_local ? h('p', { class: 'muted', text: 'Hora actual en esa zona: ' + String(m.now_local).replace('T', ' ') }) : null),
         canW ? h('div', { class: 'row' }, h('button', { type: 'button', class: 'btn', text: 'Guardar cambios', onclick: save })) : null, say);
