@@ -1518,11 +1518,12 @@ async function health(env) {
 
 // ======================================================================
 //  PROVEEDOR DE RECARGAS (G2Bulk) y entrega automática
-//  Secreto en Cloudflare: G2BULK_API_KEY. PROVIDER_LIVE=1 activa las compras reales
+//  Secreto en Cloudflare: G2BULK_API_KEY. Las compras son reales siempre; PROVIDER_LIVE=0 las pausa (emergencia)
 //  (sin eso, los pedidos quedan en "manual" y nunca se gasta saldo del proveedor).
 // ======================================================================
 const gdConfigured = (env) => !!env.G2BULK_API_KEY;
-const gdLive = (env) => gdConfigured(env) && String(env.PROVIDER_LIVE || "") === "1";
+// Real por defecto en cuanto existe G2BULK_API_KEY. Solo se pausa con PROVIDER_LIVE=0 (interruptor de emergencia).
+const gdLive = (env) => gdConfigured(env) && String(env.PROVIDER_LIVE || "") !== "0";
 
 class GdError extends Error {
   constructor(code, message, retry) { super(message || code); this.code = code; this.retry = !!retry; }

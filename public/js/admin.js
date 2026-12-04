@@ -524,7 +524,7 @@
   // ---------- Entregas ----------
   var DSTATUS = { queued: ['En cola', 'wait'], submitted: ['En proceso', 'wait'], completed: ['Entregado', 'ok'], failed: ['Falló', 'bad'], manual: ['Entrega manual', 'wait'] };
   var DERR = {
-    modo_prueba: 'El modo real está apagado (PROVIDER_LIVE). Entrégalo a mano o actívalo y reintenta.',
+    modo_prueba: 'El proveedor está pausado (PROVIDER_LIVE=0 en Cloudflare). Bórrala para volver al modo real y reintenta.',
     proveedor_sin_configurar: 'Falta G2BULK_API_KEY en Cloudflare.',
     sin_oferta_del_proveedor: 'Este paquete o su juego no están conectados a G2Bulk (usa “Importar de G2Bulk” en Juegos).',
     costo_mayor_al_precio: 'El costo del proveedor es mayor que lo que pagó el cliente. No se compró.',
@@ -747,7 +747,7 @@
         if (r.error) rows.push(h('p', { class: 'note', text: 'No pude leer el saldo (' + r.error + '). Revisa la llave.' }));
         else rows.push(h('p', null, 'Saldo disponible: ', h('b', { text: (r.balance == null ? '—' : r.balance) + ' ' + (r.currency || '') })));
         if (r.low) rows.push(h('p', { class: 'note', text: 'Saldo bajo (menos de ' + r.min_balance + '). Recarga tu cuenta de G2Bulk para no dejar pedidos sin entregar.' }));
-        if (!r.live) rows.push(h('p', { class: 'muted small', text: 'Para activar compras reales: PROVIDER_LIVE = 1 en Cloudflare, solo después de revisar bien los paquetes y precios.' }));
+        if (!r.live) rows.push(h('p', { class: 'muted small', text: 'Las compras reales están pausadas porque PROVIDER_LIVE vale 0 en Cloudflare. Borra esa variable para activarlas.' }));
       }
       box.replaceChildren.apply(box, [h('h2', { text: 'Proveedor de recargas (G2Bulk)' })].concat(rows));
     }).catch(function () { box.replaceChildren(h('h2', { text: 'Proveedor de recargas (G2Bulk)' }), h('p', { class: 'muted', text: 'No disponible ahora.' })); });
