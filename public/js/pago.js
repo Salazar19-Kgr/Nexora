@@ -101,6 +101,7 @@
     NXApi('/api/payment-methods', null, token).then(function (m) { methods = m; drawMethods(); balPay(); })
       .catch(function (e) { say(e.message); });
   }
+  var balT = null;
   function balPay(only) {
     var bx = $('#balpay'); if (!bx) return;
     if (only) { show('#s-methods', true); var ml = $('#mlist'); if (ml) ml.hidden = true; var hh = document.querySelector('#s-methods h2'); if (hh) hh.textContent = 'Paga con tu saldo'; }
@@ -111,7 +112,9 @@
         if (!only) { bx.hidden = true; return; }
         var need = document.createElement('p'); need.className = 'muted';
         need.textContent = 'Tu saldo es ' + usd(bal) + ' y este pedido cuesta ' + usd(due) + '. Te faltan ' + usd(Math.max(due - bal, 0)) + '. Recarga tu saldo (con Binance) y vuelve aquí: tu pedido te espera.';
-        bx.append(need, link('/cuenta#saldo', 'Recargar saldo')); bx.hidden = false; return;
+        bx.append(need, link('/cuenta#saldo', 'Recargar saldo')); bx.hidden = false;
+        clearTimeout(balT); balT = setTimeout(function () { if (!document.hidden) balPay(true); else document.addEventListener('visibilitychange', function f() { if (!document.hidden) { document.removeEventListener('visibilitychange', f); balPay(true); } }); }, 6000);
+        return;
       }
       var b = document.createElement('button'); b.type = 'button'; b.className = 'btn block'; b.textContent = 'Pagar con saldo (' + usd(bal) + ' disponible)';
       b.addEventListener('click', function () {

@@ -16,7 +16,7 @@
   function fail(t) { $('#gname').textContent = 'Juego no disponible'; say(t); }
   if (!/^[a-z0-9-]{2,40}$/.test(slug)) { fail('Elige un juego desde la lista.'); return; }
 
-  var isGift = false;
+  var isGift = false, regionChosen = /[?&]r=1\b/.test(location.search);
   function loadGame() {
     return NX.ready.then(function (o) {
       token = o.session ? o.session.access_token : null;
@@ -29,17 +29,21 @@
     var box = $('#reglist'), st = $('#regstep');
     var rs = d.regions || [];
     st.hidden = rs.length < 2;
+    var must = rs.length > 1 && !regionChosen; // con regiones, primero se elige la región (obligatorio)
+    $('#pkstep').hidden = must;
+    if (must) { $('#step2').hidden = true; var bb = $('#buybar'); if (bb) bb.hidden = true; }
+    $('#regstep').querySelector('h2').lastChild.textContent = must ? 'Elige tu región' : 'Tu región';
     $('#pkn').textContent = rs.length > 1 ? '2' : '1';
     $('#s2n').textContent = rs.length > 1 ? '3' : '2';
     box.replaceChildren();
     rs.forEach(function (r) {
-      var b = document.createElement('button'); b.type = 'button'; b.className = 'regc' + (r.on ? ' on' : ''); b.setAttribute('role', 'radio'); b.setAttribute('aria-checked', r.on ? 'true' : 'false');
+      var b = document.createElement('button'); b.type = 'button'; b.className = 'regc' + (r.on && regionChosen ? ' on' : ''); b.setAttribute('role', 'radio'); b.setAttribute('aria-checked', r.on && regionChosen ? 'true' : 'false'); if (!(r.on && regionChosen)) b.classList.remove('on');
       var t = document.createElement('b'); t.textContent = r.label;
       b.append(NXArt.logo(d.game, 'sm'), t);
       b.addEventListener('click', function () {
-        if (r.on || busy) return;
-        slug = r.slug; sel = null; $('#step2').hidden = true; $('#buybar').hidden = true;
-        try { history.replaceState(null, '', '/juego?g=' + encodeURIComponent(slug)); } catch (e) {}
+        if ((r.on && regionChosen) || busy) return;
+        regionChosen = true; slug = r.slug; sel = null; $('#step2').hidden = true; $('#buybar').hidden = true;
+        try { history.replaceState(null, '', '/juego?r=1&g=' + encodeURIComponent(slug)); } catch (e) {}
         loadGame().then(render).catch(function (e) { fail(e.message || 'No se pudo cargar la región.'); });
       });
       box.append(b);

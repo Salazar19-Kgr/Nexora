@@ -304,44 +304,135 @@ async function appearanceSave(env, ctx, body) {
   return json({ ...next, active: resolveTheme(next), now_local: localNow(next.schedule.tz) });
 }
 
-// ---------- Mantenimiento de recargas (botón del admin) ----------
-const MAINT_MSG = "El equipo de KRYTON está haciendo modificaciones en el sistema. Las recargas vuelven en unos minutos.";
-let maintCache = { at: 0, v: { on: false, message: MAINT_MSG } };
+// ---------- Modo mantenimiento: pantalla completa para visitantes, controlada desde el admin ----------
+// Se guarda en site_settings (clave "maintenance"), así sobrevive a reinicios y despliegues.
+// Está activo si el interruptor manual está en ON o si la programación (hora de Caracas u otra zona) está en curso.
+const MAINT_DEF = {
+  on: false,
+  title: "SITIO EN MANTENIMIENTO",
+  message: "El equipo de KRYTON está haciendo modificaciones en el sistema para ofrecerte una experiencia aún mejor.",
+  sub: "¡Volveremos en unos momentos!",
+  footer: "Gracias por tu paciencia",
+  image: "",
+  socials: { discord: "", telegram: "", whatsapp: "" },
+  schedule: { enabled: false, start: "", end: "", tz: "America/Caracas" },
+  since: null, off_at: null, by: null,
+};
+let maintCache = { at: 0, v: clone(MAINT_DEF) };
+function mergeMaint(x) {
+  const v = clone(MAINT_DEF);
+  if (!x || typeof x !== "object") return v;
+  v.on = x.on === true;
+  for (const k of ["title", "message", "sub", "footer"]) if (typeof x[k] === "string" && x[k].trim()) v[k] = x[k].trim().slice(0, k === "message" ? 240 : 120);
+  if (typeof x.image === "string") v.image = x.image;
+  if (x.socials && typeof x.socials === "object") for (const k of ["discord", "telegram", "whatsapp"]) if (typeof x.socials[k] === "string") v.socials[k] = x.socials[k];
+  if (x.schedule && typeof x.schedule === "object") v.schedule = { ...v.schedule, ...x.schedule };
+  v.since = x.since || null; v.off_at = x.off_at || null; v.by = x.by || null;
+  return v;
+}
 async function loadMaintenance(env, fresh = false) {
   if (!fresh && Date.now() - maintCache.at < 8000) return maintCache.v;
-  let v = { on: false, message: MAINT_MSG };
+  let v = clone(MAINT_DEF);
   try {
     const r = await sb(env, "site_settings?key=eq.maintenance&select=value", { service: true });
-    const x = r[0] && r[0].value;
-    if (x) v = { on: x.on === true, message: String(x.message || MAINT_MSG).slice(0, 240), since: x.since || null };
+    v = mergeMaint(r[0] && r[0].value);
   } catch (e) { /* sin la tabla site_settings no hay mantenimiento */ }
   maintCache = { at: Date.now(), v };
   return v;
 }
+// ¿Está activo ahora? (manual o por programación)
+function maintActive(m, at = new Date()) {
+  if (m.on) return { on: true, by: "manual" };
+  const sc = m.schedule || {};
+  if (sc.enabled && sc.start && sc.end && validTz(sc.tz)) {
+    const now = localNow(sc.tz, at);
+    if (now >= sc.start && now < sc.end) return { on: true, by: "schedule" };
+  }
+  return { on: false, by: null };
+}
+async function maintState(env) { const m = await loadMaintenance(env); return { m, ...maintActive(m) }; }
 async function assertOpen(env) {
-  const m = await loadMaintenance(env);
-  if (m.on) throw bad(m.message, 503);
+  const st = await maintState(env);
+  if (st.on) throw bad(st.m.message, 503);
 }
+const publicMaint = (st) => ({
+  on: st.on, title: st.m.title, message: st.m.message, sub: st.m.sub, footer: st.m.footer, image: st.m.image,
+  socials: st.m.socials, until: st.on && st.by === "schedule" ? { at: st.m.schedule.end, tz: st.m.schedule.tz } : null,
+});
 async function publicMaintenance(env) {
-  const m = await loadMaintenance(env);
-  return new Response(JSON.stringify({ on: m.on, message: m.on ? m.message : "" }), { status: 200, headers: { "content-type": "application/json; charset=utf-8", "cache-control": "public, max-age=10" } });
+  const st = await maintState(env);
+  return new Response(JSON.stringify(st.on ? publicMaint(st) : { on: false }), { status: 200, headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" } });
 }
+const adminMaint = (m) => ({ ...m, active: maintActive(m), now_local: validTz(m.schedule.tz) ? localNow(m.schedule.tz) : null });
 async function maintenanceGet(env, ctx) {
   need(ctx, "catalog.read");
-  return json(await loadMaintenance(env, true));
+  return json(adminMaint(await loadMaintenance(env, true)));
 }
+const socialUrl = (label, v) => {
+  v = String(v == null ? "" : v).trim();
+  if (!v) return "";
+  if (!/^https:\/\/[^\s"'<>]{4,300}$/.test(v)) throw bad(`${label}: escribe un enlace que empiece con https://`);
+  return v;
+};
 async function maintenanceSave(env, ctx, body) {
   need(ctx, "catalog.write");
-  limit(`maint:${ctx.user.id}`, 20, 60000);
+  limit(`maint:${ctx.user.id}`, 30, 60000);
+  body = body && typeof body === "object" ? body : {};
   const cur = await loadMaintenance(env, true);
-  const on = body && body.on !== undefined ? body.on === true : cur.on;
-  const message = body && body.message !== undefined ? String(body.message || "").trim().slice(0, 240) || MAINT_MSG : cur.message;
-  const value = { on, message, since: on ? (cur.on && cur.since ? cur.since : new Date().toISOString()) : null };
-  try { await sb(env, "site_settings?on_conflict=key", { method: "POST", service: true, headers: { prefer: "resolution=merge-duplicates,return=minimal" }, body: { key: "maintenance", value, updated_at: new Date().toISOString(), updated_by: ctx.user.id } }); }
+  const next = clone(cur);
+  for (const [k, lab, max] of [["title", "Título", 80], ["message", "Mensaje principal", 240], ["sub", "Mensaje secundario", 120], ["footer", "Texto inferior", 120]]) {
+    if (body[k] !== undefined) { const t = String(body[k] || "").trim(); if (t.length > max) throw bad(`${lab} es demasiado largo (máx. ${max}).`); next[k] = t || MAINT_DEF[k]; }
+  }
+  if (body.image !== undefined) {
+    const im = String(body.image || "").trim();
+    if (im && !/^(https:\/\/|\/img\/)[^\s"'<>]{2,300}$/.test(im)) throw bad("La imagen debe ser un enlace https:// o una ruta /img/…");
+    next.image = im;
+  }
+  if (body.socials !== undefined) {
+    const so = body.socials && typeof body.socials === "object" ? body.socials : {};
+    next.socials = { discord: socialUrl("Discord", so.discord), telegram: socialUrl("Telegram", so.telegram), whatsapp: socialUrl("WhatsApp", so.whatsapp) };
+  }
+  if (body.schedule !== undefined) {
+    const sc = body.schedule && typeof body.schedule === "object" ? body.schedule : {};
+    const re = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/;
+    const tz = String(sc.tz || "America/Caracas");
+    if (!validTz(tz)) throw bad("Zona horaria no válida.");
+    const enabled = !!sc.enabled, start = String(sc.start || ""), end = String(sc.end || "");
+    if (enabled && (!re.test(start) || !re.test(end))) throw bad("Pon la fecha de inicio y la de fin del mantenimiento.");
+    if (enabled && end <= start) throw bad("La fecha de fin debe ser posterior al inicio.");
+    next.schedule = { enabled, start: re.test(start) ? start : "", end: re.test(end) ? end : "", tz };
+  }
+  const who = String(ctx.username || ctx.user.id).slice(0, 60), nowIso = new Date().toISOString();
+  if (body.on !== undefined) {
+    const on = body.on === true;
+    if (on !== cur.on) {
+      next.on = on; next.by = who;
+      if (on) { next.since = nowIso; next.off_at = null; } else { next.off_at = nowIso; }
+    }
+  }
+  try { await sb(env, "site_settings?on_conflict=key", { method: "POST", service: true, headers: { prefer: "resolution=merge-duplicates,return=minimal" }, body: { key: "maintenance", value: next, updated_at: nowIso, updated_by: ctx.user.id } }); }
   catch (e) { throw bad("No se pudo guardar el modo mantenimiento.", 409); }
-  maintCache = { at: Date.now(), v: value };
-  await audit(env, ctx.user.id, on ? "maintenance.on" : "maintenance.off", "site_settings", null, null, { on });
-  return json(value);
+  maintCache = { at: Date.now(), v: next };
+  await audit(env, ctx.user.id, next.on !== cur.on ? (next.on ? "maintenance.on" : "maintenance.off") : "maintenance.update", "site_settings", null, null, { on: next.on, scheduled: next.schedule.enabled });
+  return json(adminMaint(next));
+}
+
+// Páginas que siguen disponibles en mantenimiento: panel admin, login, acceso CEO y la propia pantalla.
+const MAINT_PAGE_OK = /^\/(admin|login|ceo|mantenimiento)(\.html)?\/?$/;
+const IS_ASSET = /\.(css|js|webp|png|jpe?g|gif|avif|svg|ico|json|webmanifest|woff2?|txt|map|xml)$/i;
+// Operaciones públicas que se cierran con el mantenimiento activo (catálogo, compra y recarga). /api/admin, login y bot de pagos siguen abiertos.
+function maintGated(m, p) {
+  if (/^\/api\/games(\/|$)/.test(p)) return m === "GET";
+  if (p === "/api/orders") return m === "POST";
+  if (/^\/api\/orders\/[0-9a-f-]{36}\/(pay-balance|proof)$/i.test(p)) return true;
+  return /^\/api\/(payment-methods|check-id|verify-player\/status|topups(\/amount)?|spin|redeem)$/.test(p);
+}
+async function maintenancePage(env, request, url, st) {
+  let res = await env.ASSETS.fetch(new Request(new URL("/mantenimiento", url.origin).toString(), { method: "GET", headers: { accept: "text/html" } }));
+  if (res.status >= 300 && res.status < 400 && res.headers.get("location")) res = await env.ASSETS.fetch(new Request(new URL(res.headers.get("location"), url.origin).toString()));
+  const h = new Headers(res.headers);
+  h.set("cache-control", "no-store"); h.set("retry-after", "600"); h.set("x-robots-tag", "noindex");
+  return new Response(request.method === "HEAD" ? null : res.body, { status: 503, headers: h });
 }
 
 async function createOrder(env, request) {
@@ -1376,6 +1467,22 @@ async function ceoLogin(env, request) {
   return json({ access_token: s.access_token, refresh_token: s.refresh_token });
 }
 
+// Acceso administrativo oculto de la pantalla de mantenimiento: un solo formulario, la validación es la de siempre.
+// Si el usuario es el de SSECEO usa el login CEO (con sus bloqueos); si no, el login normal. El navegador nunca decide ni conoce credenciales.
+async function maintLogin(env, request) {
+  limit(`mlogin:${clientIp(request)}`, 12, 60000);
+  const b = await request.json().catch(() => null);
+  const ident = String((b && (b.identifier || b.username)) || "").trim().slice(0, 120);
+  const password = String((b && b.password) || "").slice(0, 200);
+  if (!ident || !password) return json({ error: "Completa usuario y contraseña." }, 400);
+  let isCeo = false;
+  if (!ident.includes("@")) { try { const row = await ceoRow(env); isCeo = !!(row && row.email && ident.toLowerCase() === String(row.username).toLowerCase()); } catch (e) { isCeo = false; } }
+  const mk = (body) => new Request(request.url, { method: "POST", headers: request.headers, body: JSON.stringify(body) });
+  return isCeo
+    ? ceoLogin(env, mk({ username: ident, password, captcha: b.captcha }))
+    : login(env, mk({ identifier: ident, password, captcha: b.captcha }));
+}
+
 // Diagnóstico: dice qué falla sin revelar ningún secreto.
 async function health(env) {
   const out = {
@@ -1574,6 +1681,11 @@ async function priceBulk(env, ctx, body) {
       if (!["active", "paused", "draft"].includes(it.status)) throw bad("Estado no válido.");
       row.status = it.status;
     }
+    if (it.name !== undefined) {
+      const nm = String(it.name || "").trim();
+      if (nm.length < 1 || nm.length > 80) throw bad("El nombre del paquete debe tener entre 1 y 80 letras.");
+      row.name = nm; // solo es el texto que ve el cliente; el nombre del paquete en G2Bulk (external_sku) no cambia
+    }
     rows.push(row);
   }
   await upsertProducts(env, rows);
@@ -1604,26 +1716,39 @@ async function priceMargin(env, ctx, body) {
 
 
 // ---------- Gift Cards (G2Bulk): marcas = categorías de productos; denominaciones = productos ----------
+const pickImg = (o) => {
+  if (!o || typeof o !== "object") return null;
+  for (const k of ["image_url", "image", "icon_url", "icon", "logo_url", "logo", "thumbnail", "thumb", "picture", "img", "photo"]) {
+    const v = o[k];
+    if (typeof v === "string" && /^https:\/\/[^\s"'<>]{4,300}$/.test(v.trim())) return v.trim();
+  }
+  return null;
+};
+const pickName = (o) => {
+  if (!o || typeof o !== "object") return "";
+  for (const k of ["name", "title", "category_name", "brand", "label"]) if (typeof o[k] === "string" && o[k].trim()) return o[k].trim().slice(0, 80);
+  return "";
+};
 async function providerGiftBrands(env, ctx) {
   need(ctx, "catalog.write");
   let r;
   try { r = await gd(env, "/v1/category", null, "GET", { auth: false }); }
   catch (e) { throw bad(`G2Bulk respondió: ${e.code}`, 502); }
   const rows = Array.isArray(r.categories) ? r.categories : [];
-  return json(rows.map((c) => ({ id: Number(c.id), name: String(c.name || c.title || c.id).slice(0, 80), products: Number(c.products_count ?? c.product_count ?? c.total_products ?? 0) || null })).filter((c) => Number.isInteger(c.id) && c.id > 0));
+  return json(rows.map((c) => ({ id: Number(c.id), name: pickName(c) || String(c.id), image: pickImg(c), products: Number(c.products_count ?? c.product_count ?? c.total_products ?? 0) || null })).filter((c) => Number.isInteger(c.id) && c.id > 0));
 }
 async function g2Products(env, categoryId) {
   let r;
   try { r = await gd(env, `/v1/category/${categoryId}`, null, "GET", { auth: false }); }
   catch (e) { throw bad(`G2Bulk respondió: ${e.code || "error"}`, 502); }
-  const cat = r.category || {};
+  const cat = r.category && typeof r.category === "object" ? r.category : r;
   const rows = (Array.isArray(r.products) ? r.products : [])
     .map((p) => {
       const st = p.stock ?? p.available ?? p.quantity ?? p.in_stock;
       return { id: Number(p.id), name: String(p.title || p.name || "").trim().slice(0, 80), cost: Number(p.unit_price), face: p.face_value == null ? null : Number(p.face_value), stock: st == null || typeof st === "boolean" ? (st === false ? 0 : null) : Number(st) };
     })
     .filter((p) => Number.isInteger(p.id) && p.id > 0 && p.name && Number.isFinite(p.cost) && p.cost > 0);
-  return { name: String(cat.name || cat.title || "").trim().slice(0, 80), image: cat.image || cat.image_url || cat.icon || null, products: rows };
+  return { name: pickName(cat), image: pickImg(cat) || pickImg(r), products: rows };
 }
 async function providerGiftPreview(env, ctx, body) {
   need(ctx, "catalog.write");
@@ -1640,15 +1765,23 @@ async function providerGiftImport(env, ctx, body) {
   const reprice = !!(body && body.reprice), pauseMissing = !!(body && body.pause_missing), publish = !!(body && body.publish);
   const src = await g2Products(env, catId);
   if (!src.products.length) throw bad("G2Bulk no devolvió productos para esa marca.", 404);
-  const nm = String((body && body.name) || src.name || `Gift Card ${catId}`).trim().slice(0, 80);
+  const given = String((body && body.name) || "").trim().slice(0, 80);
+  const img = (body && /^https:\/\/[^\s"'<>]{4,300}$/.test(String(body.image || "")) ? String(body.image) : null) || src.image;
+  const nm = given || src.name || `Gift Card ${catId}`;
   let game = (await sb(env, `games?kind=eq.giftcard&provider_game=eq.${catId}&select=*&limit=1`, { service: true }))[0];
   let createdGame = false;
   if (!game) {
     const slug = (slugify(nm).slice(0, 34) || "gift-card") + "-" + catId;
     const row = { slug: slug.slice(0, 40), name: nm, category: "Gift Cards", description: null, icon_url: null, required_fields: ["player_id"], status: publish ? "active" : "draft", provider_game: String(catId), kind: "giftcard", sort_order: 100 };
-    if (src.image && /^https:\/\/[^\s"'<>]+$/.test(String(src.image))) row.icon_url = String(src.image).slice(0, 300);
+    if (img) row.icon_url = img.slice(0, 300);
     game = (await sb(env, "games", { method: "POST", service: true, headers: { prefer: "return=representation" }, body: row }))[0];
     createdGame = true;
+  }
+  if (!createdGame) { // marca que ya existía: arregla el nombre genérico y pone el logo si no tenía
+    const fix = {};
+    if ((given || src.name) && /^Gift Card \d+$/.test(String(game.name))) fix.name = given || src.name;
+    if (img && !game.icon_url) fix.icon_url = img.slice(0, 300);
+    if (Object.keys(fix).length) { await sb(env, `games?id=eq.${game.id}`, { method: "PATCH", service: true, body: fix }); Object.assign(game, fix); }
   }
   const mine = await sb(env, `products?game_id=eq.${game.id}&select=*&limit=1000`, { service: true });
   const byExt = new Map(mine.filter((p) => p.external_sku).map((p) => [String(p.external_sku), p]));
@@ -1873,9 +2006,17 @@ export default {
   async scheduled(event, env, ectx) { kick(ectx, env); },
   async fetch(request, env, ectx) {
     const url = new URL(request.url);
-    if (!url.pathname.startsWith("/api/")) return env.ASSETS.fetch(request);
+    if (!url.pathname.startsWith("/api/")) {
+      const pp = url.pathname.replace(/\/+$/, "") || "/";
+      if ((request.method === "GET" || request.method === "HEAD") && !IS_ASSET.test(pp) && !MAINT_PAGE_OK.test(pp)) {
+        const st = await maintState(env).catch(() => ({ on: false }));
+        if (st.on) return maintenancePage(env, request, url, st);
+      }
+      return env.ASSETS.fetch(request);
+    }
     try {
       const m = request.method, p = url.pathname;
+      if (maintGated(m, p)) { const st = await maintState(env); if (st.on) return json({ error: st.m.message, maintenance: true }, 503); }
       if (p === "/api/health" && m === "GET") return await health(env);
       if (p === "/api/config" && m === "GET")
         return json({ url: env.SUPABASE_URL, anonKey: env.SUPABASE_ANON_KEY, turnstile: env.TURNSTILE_SITE_KEY || null }); // la clave pública es pública por diseño
@@ -1903,6 +2044,7 @@ export default {
       if (p === "/api/ceo/status" && m === "GET") return await ceoStatus(env);
       if (p === "/api/ceo/register" && m === "POST") return await ceoRegister(env, request);
       if (p === "/api/ceo/login" && m === "POST") return await ceoLogin(env, request);
+      if (p === "/api/maintenance/login" && m === "POST") return await maintLogin(env, request);
       if (p === "/api/username" && m === "GET") return await usernameAvailable(env, url, request);
       if (p === "/api/me" && m === "GET") return await me(env, request);
       if (p === "/api/country" && m === "POST") return await setCountry(env, request);

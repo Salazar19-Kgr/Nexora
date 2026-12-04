@@ -261,3 +261,19 @@ body.isadmin .pe-z .chk{width:auto;flex:1 1 150px}
 .maint .row{display:flex;gap:8px;flex-wrap:wrap;margin-top:6px}
 .adlg h3{margin:16px 0 4px;font-size:1rem}
 .adlg select[size]{width:100%;margin:6px 0}
+
+.pe-name{width:100%;font:inherit;font-weight:700;padding:6px 8px;border-radius:8px;border:1px solid transparent;background:transparent;color:inherit}
+.pe-name:hover,.pe-name:focus{border-color:rgba(92,255,122,.4);background:rgba(0,0,0,.3)}
+.switch{display:inline-flex;align-items:center;gap:10px;cursor:pointer;margin:6px 0}
+.switch input{position:absolute;opacity:0;width:1px;height:1px}
+.switch .sw{width:52px;height:28px;border-radius:99px;background:#26352c;position:relative;transition:.2s;border:1px solid #3a5545;flex:none}
+.switch .sw::after{content:"";position:absolute;top:2px;left:2px;width:22px;height:22px;border-radius:50%;background:#cfe;transition:.2s}
+.switch input:checked+.sw{background:#f5b50a;border-color:#f5b50a}
+.switch input:checked+.sw::after{transform:translateX(24px);background:#111}
+.switch input:focus-visible+.sw{outline:2px solid #5cff7a;outline-offset:2px}
+.switch input:disabled+.sw{opacity:.5}
+.mstat{display:grid;grid-template-columns:auto 1fr;gap:4px 14px;margin:12px 0 0;font-size:.92rem}
+.mstat dt{color:var(--mut,#8fa89a)}.mstat dd{margin:0;font-weight:600;overflow-wrap:anywhere}
+.maintview .card{margin-bottom:12px}
+.maintview label:not(.switch){display:flex;flex-direction:column;gap:5px;margin:8px 0;font-size:.85rem}
+.maintview input:not([type=checkbox]),.maintview textarea,.maintview select{width:100%;padding:10px;border-radius:10px;border:1px solid var(--line,#1f3a29);background:var(--bg2,#08110c);color:inherit;font:inherit}

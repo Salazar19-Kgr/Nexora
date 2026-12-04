@@ -149,7 +149,10 @@
     return c.length ? h('div', { class: 'chips' }, c.map(function (t) { return h('span', { class: 'chip', text: t }); })) : null;
   }
   function badge(b) { return b ? h('span', { class: 'st ' + b[1], text: b[0] }) : null; }
-  function show(title, desc, action, body) { view.replaceChildren(head(title, desc, action), body); }
+  // Refresco automático en segundo plano: no muestra "Cargando…" y conserva el scroll.
+  var QUIET = false, ORD = null, DEL = null;
+  function loading() { if (!QUIET) view.replaceChildren(h('p', { class: 'muted', text: 'Cargando…' })); }
+  function show(title, desc, action, body) { var y = window.scrollY; view.replaceChildren(head(title, desc, action), body); if (QUIET) window.scrollTo(0, y); }
   function fail(e) {
     if (e && e.status === 403) { view.replaceChildren(h('div', { class: 'empty', text: 'Tu rol no tiene acceso a esta sección.' })); return; }
     view.replaceChildren(h('div', { class: 'empty', text: (e && e.message) || 'No se pudo cargar.' }));
@@ -446,18 +449,20 @@
             var st = h('select', { 'aria-label': 'Estado de ' + p.name }, [['active', 'Activo'], ['paused', 'Pausado'], ['draft', 'Borrador']].map(function (o) { return h('option', { value: o[0], text: o[1] }); }));
             st.value = p.status;
             var info = h('small', { class: 'pe-m' });
+            var nameInp = h('input', { class: 'pe-name', maxlength: '80', value: p.name, 'aria-label': 'Nombre del paquete' });
             var row = h('div', { class: 'pe-row' },
-              h('div', { class: 'pe-n' }, h('b', { text: p.name }), h('small', { text: p.cost != null && Number(p.cost) > 0 ? 'Costo ' + usd(p.cost) : 'Sin costo' })),
+              h('div', { class: 'pe-n' }, nameInp, h('small', { text: (p.cost != null && Number(p.cost) > 0 ? 'Costo ' + usd(p.cost) : 'Sin costo') + (p.external_sku && p.external_sku !== p.name ? ' · proveedor: ' + p.external_sku : '') })),
               h('label', { class: 'pe-p' }, h('span', { text: '$' }), inp), st, info);
-            var r = { p: p, inp: inp, st: st, info: info, row: row, base: base, dirty: function () { return Number(inp.value) !== Number(base.toFixed(2)) || st.value !== p.status; } };
-            inp.addEventListener('input', function () { stat(r); }); st.addEventListener('change', function () { stat(r); });
+            var r = { p: p, inp: inp, st: st, info: info, row: row, base: base, dirty: function () { return Number(inp.value) !== Number(base.toFixed(2)) || st.value !== p.status || nameInp.value.trim() !== p.name; } };
+            r.nameInp = nameInp;
+            inp.addEventListener('input', function () { stat(r); }); st.addEventListener('change', function () { stat(r); }); nameInp.addEventListener('input', function () { stat(r); });
             stat(r); rows.push(r); box.append(row);
           });
         }).catch(function (e) { box.replaceChildren(); msg.textContent = e.message; });
       }
       load();
       dlg.append(h('h2', { text: 'Precios · ' + game.name }),
-        h('p', { class: 'muted', text: 'Cambia el precio (en USD) y el estado de cada paquete. Los cambios se aplican a las zonas marcadas. Los precios en bolívares se calculan con la tasa del día.' }),
+        h('p', { class: 'muted', text: 'Cambia el nombre (para traducirlo), el precio (en USD) y el estado de cada paquete. Los cambios se aplican a las zonas marcadas. Los precios en bolívares se calculan con la tasa del día.' }),
         h('div', { class: 'pe-tools' }, h('b', { text: 'Aplicar a:' }), zbox),
         h('div', { class: 'pe-tools' }, h('b', { text: 'Margen sobre el costo (%)' }), mg,
           h('button', { type: 'button', class: 'btn ghost sm', text: 'Poner precio = costo + margen', onclick: function () {
@@ -474,7 +479,7 @@
             if (!ch.length) { msg.textContent = 'No hay cambios.'; return; }
             if (!zones().length) { msg.textContent = 'Marca al menos una zona.'; return; }
             msg.textContent = 'Guardando…';
-            api('prices/bulk', { body: { game_id: game.id, zones: zones(), items: ch.map(function (r) { return { id: r.p.id, price: r.inp.value, status: r.st.value }; }) } })
+            api('prices/bulk', { body: { game_id: game.id, zones: zones(), items: ch.map(function (r) { return { id: r.p.id, price: r.inp.value, status: r.st.value, name: r.nameInp.value.trim() }; }) } })
               .then(function (r) { toast('Guardados ' + r.saved + ' paquetes'); msg.textContent = ''; load(); }).catch(function (e) { msg.textContent = e.message; });
           } })));
     });
@@ -532,8 +537,8 @@
     OFFER_NOT_FOUND: 'La oferta ya no existe o no tiene stock.', RED: 'G2Bulk no respondió. Se reintenta solo.', SERVICE_UNAVAILABLE: 'G2Bulk no está disponible. Se reintenta solo.'
   };
   function viewDeliveries() {
-    view.replaceChildren(h('p', { class: 'muted', text: 'Cargando…' }));
-    var state = { status: 'attention' };
+    loading();
+    var state = DEL || (DEL = { status: 'attention' });
     var list = h('div', { class: 'alist' });
     var fil = h('div', { class: 'fchips', role: 'group', 'aria-label': 'Filtrar entregas' });
     function load() {
@@ -599,7 +604,7 @@
 
   // ---------- Recargas de saldo ----------
   function viewTopups() {
-    view.replaceChildren(h('p', { class: 'muted', text: 'Cargando…' }));
+    loading();
     api('topups').then(function (d) {
       var list = h('div', { class: 'alist' });
       if (!d.rows.length) list.append(h('div', { class: 'empty', text: 'No hay recargas pendientes.' }));
@@ -963,8 +968,8 @@
 
   // ---------- Pedidos ----------
   function viewOrders() {
-    view.replaceChildren(h('p', { class: 'muted', text: 'Cargando…' }));
-    var state = { status: '' };
+    loading();
+    var state = ORD || (ORD = { status: '' });
     var list = h('div', { class: 'alist' });
     var fil = h('div', { class: 'fchips', role: 'group', 'aria-label': 'Filtrar por estado' });
     function load() {
@@ -1098,7 +1103,7 @@
 
   // ---------- Comprobantes de pago ----------
   function viewProofs() {
-    view.replaceChildren(h('p', { class: 'muted', text: 'Cargando…' }));
+    loading();
     return api('proofs?status=pending').then(function (rows) {
       var list = h('div', { class: 'alist' });
       if (!rows.length) list.append(h('div', { class: 'empty', text: 'No hay comprobantes por revisar. 🎉' }));
@@ -1340,36 +1345,82 @@
           h('button', { type: 'button', class: 'btn', text: 'Importar', onclick: function (ev) {
             if (!sel.value) { msg.textContent = 'Elige una marca.'; return; }
             ev.target.disabled = true; msg.textContent = 'Importando…';
-            api('provider/giftcards/import', { body: { category_id: Number(sel.value), margin_pct: Number(margin.value), publish: pub.checked, reprice: reprice.checked, pause_missing: pauseM.checked } }).then(function (r) {
+            api('provider/giftcards/import', { body: { category_id: Number(sel.value), name: (brands.filter(function (b) { return String(b.id) === String(sel.value); })[0] || {}).name, image: (brands.filter(function (b) { return String(b.id) === String(sel.value); })[0] || {}).image, margin_pct: Number(margin.value), publish: pub.checked, reprice: reprice.checked, pause_missing: pauseM.checked } }).then(function (r) {
               toast((r.created_game ? 'Marca creada · ' : '') + 'nuevos ' + r.created + ' · actualizados ' + r.updated); close(); reload();
             }).catch(function (e) { ev.target.disabled = false; msg.textContent = e.message; });
           } })));
     });
   }
 
-  // ---------- Mantenimiento de recargas ----------
-  var DEF_MAINT = 'El equipo de KRYTON está haciendo modificaciones en el sistema. Las recargas vuelven en unos minutos.';
+  // ---------- Modo de mantenimiento (pantalla completa para visitantes) ----------
+  function fdt(iso) { if (!iso) return '—'; var d = new Date(iso); return isNaN(d) ? '—' : d.toLocaleString('es-VE', { timeZone: 'America/Caracas', day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }); }
+  function statusRows(m) {
+    var act = m.active || {};
+    var st = act.on ? (act.by === 'schedule' ? 'ACTIVO (por programación)' : 'ACTIVO') : 'DESACTIVADO';
+    var rows = [['Estado actual', st], ['Última activación', fdt(m.since)], ['Última desactivación', fdt(m.off_at)], ['Cambiado por', m.by || '—']];
+    if (m.schedule && m.schedule.enabled) rows.push(['Programado', (m.schedule.start || '?').replace('T', ' ') + ' → ' + (m.schedule.end || '?').replace('T', ' ') + ' (' + m.schedule.tz + ')']);
+    return h('dl', { class: 'mstat' }, rows.map(function (r) { return [h('dt', { text: r[0] }), h('dd', { text: r[1] })]; }).reduce(function (a, b) { return a.concat(b); }, []));
+  }
+  function maintSwitch(m, again, say) {
+    var on = !!m.on, canW = has('catalog.write');
+    var cb = h('input', { type: 'checkbox', role: 'switch' }); cb.checked = on; cb.disabled = !canW;
+    cb.addEventListener('change', function () {
+      var want = cb.checked;
+      if (want && !confirm('Los visitantes verán solo la pantalla de mantenimiento hasta que lo desactives. El panel admin sigue disponible. ¿Activar?')) { cb.checked = false; return; }
+      cb.disabled = true;
+      api('maintenance', { body: { on: want } }).then(function () { toast(want ? 'Modo mantenimiento ACTIVADO' : 'Modo mantenimiento desactivado'); again(); }).catch(function (e) { cb.checked = !want; cb.disabled = false; if (say) say.textContent = e.message; else toast(e.message, true); });
+    });
+    return h('label', { class: 'switch' }, cb, h('span', { class: 'sw' }), h('b', { text: on ? 'ACTIVADO' : 'DESACTIVADO' }));
+  }
+  // Tarjeta corta (Resumen)
   function maintCard(m, again) {
-    var canW = has('catalog.write');
-    var msg = h('textarea', { rows: '2', maxlength: '240', 'aria-label': 'Mensaje para los clientes' }); msg.value = m.message || DEF_MAINT;
+    var act = m.active || {};
     var say = h('p', { class: 'msg', role: 'status' });
-    function save(on) {
-      say.textContent = '';
-      api('maintenance', { body: { on: on, message: msg.value } }).then(function () { toast(on ? 'Recargas en mantenimiento' : 'Recargas abiertas'); again(); }).catch(function (e) { say.textContent = e.message; });
-    }
-    return h('div', { class: 'card rise maint' + (m.on ? ' on' : '') },
-      h('h2', { text: m.on ? '🛠 Recargas en mantenimiento' : 'Mantenimiento de recargas' }),
-      h('p', { class: 'muted', text: m.on ? 'Los clientes ven el aviso y no pueden crear ni pagar pedidos nuevos. Los pedidos que ya están pagados se siguen entregando.' : 'Pon la tienda en pausa cuando vayas a hacer cambios. Los clientes verán este mensaje:' }),
-      canW ? msg : h('p', { text: m.message }),
-      canW ? h('div', { class: 'row' },
-        m.on ? h('button', { type: 'button', class: 'btn', text: 'Reabrir recargas', onclick: function () { save(false); } }) : h('button', { type: 'button', class: 'btn danger', text: 'Activar mantenimiento', onclick: function () { if (confirm('Los clientes no podrán hacer pedidos nuevos hasta que lo reabras. ¿Activar?')) save(true); } }),
-        m.on ? h('button', { type: 'button', class: 'btn ghost', text: 'Guardar mensaje', onclick: function () { save(true); } }) : null) : null,
-      say);
+    return h('div', { class: 'card rise maint' + (act.on ? ' on' : '') },
+      h('h2', { text: act.on ? '🛠 Modo mantenimiento ACTIVO' : 'Modo mantenimiento' }),
+      h('p', { class: 'muted', text: act.on ? 'Los visitantes ven solo la pantalla de mantenimiento. Tú sigues entrando al panel.' : 'Cuando lo actives, los visitantes verán una pantalla completa y no podrán usar la tienda.' }),
+      h('div', { class: 'row' }, maintSwitch(m, again, say), h('a', { class: 'btn ghost sm', href: '#mantenimiento', text: 'Configurar' })), say);
   }
   function viewMaint() {
     view.replaceChildren(skeleton());
     return api('maintenance').then(function (m) {
-      show('Mantenimiento', 'Un botón para pausar las recargas mientras haces cambios', null, h('div', null, maintCard(m, viewMaint)));
+      var canW = has('catalog.write'), say = h('p', { class: 'msg', role: 'status' });
+      var S = m.socials || {}, sc = m.schedule || {};
+      var f = {};
+      function tx(key, label, max, area) { var i = h(area ? 'textarea' : 'input', area ? { rows: '3', maxlength: String(max) } : { maxlength: String(max) }); i.value = m[key] || ''; i.disabled = !canW; f[key] = i; return h('label', { text: label }, i); }
+      function ur(key, label, ph) { var i = h('input', { type: 'url', placeholder: ph, maxlength: '300' }); i.value = S[key] || ''; i.disabled = !canW; f['s_' + key] = i; return h('label', { text: label }, i); }
+      var img = h('input', { placeholder: 'https://… o /img/mant-art.webp (vacío = imagen de NEXORA)', maxlength: '300' }); img.value = m.image || ''; img.disabled = !canW;
+      var en = h('input', { type: 'checkbox' }); en.checked = !!sc.enabled; en.disabled = !canW;
+      var st = h('input', { type: 'datetime-local' }); st.value = sc.start || ''; st.disabled = !canW;
+      var ed = h('input', { type: 'datetime-local' }); ed.value = sc.end || ''; ed.disabled = !canW;
+      var tzs = h('select'); [['America/Caracas', 'Venezuela (Caracas)'], ['America/Bogota', 'Colombia'], ['America/Mexico_City', 'México'], ['America/Santiago', 'Chile'], ['America/Argentina/Buenos_Aires', 'Argentina'], ['America/Lima', 'Perú'], ['Europe/Madrid', 'España'], ['UTC', 'UTC']].forEach(function (o) { var op = h('option', { value: o[0], text: o[1] }); tzs.append(op); });
+      tzs.value = sc.tz || 'America/Caracas'; if (!tzs.value) tzs.value = 'America/Caracas'; tzs.disabled = !canW;
+      function save(ev) {
+        say.textContent = ''; ev.target.disabled = true;
+        api('maintenance', { body: {
+          title: f.title.value, message: f.message.value, sub: f.sub.value, footer: f.footer.value, image: img.value,
+          socials: { discord: f.s_discord.value, telegram: f.s_telegram.value, whatsapp: f.s_whatsapp.value },
+          schedule: { enabled: en.checked, start: st.value, end: ed.value, tz: tzs.value }
+        } }).then(function () { toast('Cambios guardados'); viewMaint(); }).catch(function (e) { ev.target.disabled = false; say.textContent = e.message; });
+      }
+      var body = h('div', { class: 'maintview' },
+        h('div', { class: 'card rise maint' + ((m.active || {}).on ? ' on' : '') },
+          h('h2', { text: 'Interruptor' }),
+          h('p', { class: 'muted', text: 'Activo: los visitantes solo ven la pantalla de mantenimiento (también si cambian la dirección o usan la API). El panel admin, el login y los pagos del bot siguen funcionando.' }),
+          h('div', { class: 'row' }, maintSwitch(m, viewMaint, say), h('a', { class: 'btn ghost sm', href: '/mantenimiento?preview=1', target: '_blank', rel: 'noopener', text: 'Vista previa' })),
+          statusRows(m)),
+        h('div', { class: 'card rise' }, h('h2', { text: 'Textos de la pantalla' }),
+          tx('title', 'Título', 80), tx('message', 'Mensaje principal', 240, true), tx('sub', 'Mensaje secundario', 120), tx('footer', 'Texto inferior', 120),
+          h('label', { text: 'Imagen o mascota de fondo' }, img)),
+        h('div', { class: 'card rise' }, h('h2', { text: 'Redes sociales' }), h('p', { class: 'muted', text: 'Solo se muestran las que tengan enlace (https://).' }),
+          ur('discord', 'Discord', 'https://discord.gg/…'), ur('telegram', 'Telegram', 'https://t.me/…'), ur('whatsapp', 'WhatsApp', 'https://wa.me/…')),
+        h('div', { class: 'card rise' }, h('h2', { text: 'Programación automática' }),
+          h('p', { class: 'muted', text: 'Se activa y se desactiva solo en esas fechas, sin que tengas que entrar. El interruptor manual sigue mandando si lo activas.' }),
+          h('label', { class: 'switch' }, en, h('span', { class: 'sw' }), h('b', { text: 'Usar programación' })),
+          h('label', { text: 'Inicio' }, st), h('label', { text: 'Fin' }, ed), h('label', { text: 'Zona horaria' }, tzs),
+          m.now_local ? h('p', { class: 'muted', text: 'Hora actual en esa zona: ' + String(m.now_local).replace('T', ' ') }) : null),
+        canW ? h('div', { class: 'row' }, h('button', { type: 'button', class: 'btn', text: 'Guardar cambios', onclick: save })) : null, say);
+      show('Modo de mantenimiento', 'Pantalla completa para los visitantes mientras haces cambios', null, body);
     }).catch(fail);
   }
 
@@ -1382,6 +1433,7 @@
       if (!has('catalog.write')) return null;
       return h('div', { class: 'aact wrap2' },
         h('button', { class: 'btn sm', text: 'Editar precios', onclick: function () { pricesEditor(r, reload); } }),
+        h('button', { class: 'btn ghost sm', text: r.icon_url ? 'Cambiar logo' : 'Poner logo', onclick: function () { pickLogo(r, reload); } }),
         h('button', { class: 'btn ghost sm', text: 'Actualizar de G2Bulk', onclick: function () { giftDialog(r, reload); } }));
     },
     item: function (r) { return { title: r.name, sub: '/' + r.slug + (r.icon_url ? ' · con logo' : ' · sin logo'), chips: [r.provider_game ? 'G2Bulk #' + r.provider_game : null], badge: r.status === 'active' ? ['Visible', 'ok'] : r.status === 'paused' ? ['Pausada', 'wait'] : ['Borrador', 'wait'] }; },
@@ -1427,7 +1479,19 @@
     if (!s) { view.replaceChildren(h('div', { class: 'empty', text: 'Tu rol no tiene secciones disponibles.' })); return; }
     document.body.classList.remove('adm-home'); document.body.classList.add('adm-sec');
     Array.prototype.forEach.call(nav.children, function (a) { a.classList.toggle('on', a.dataset.id === s.id); });
-    s.go(); enter();
+    s.go(); enter(); live(s);
+  }
+  // Las colas (pedidos, recargas, comprobantes, entregas) se actualizan solas cada 12 s mientras la pestaña está visible.
+  var liveT = null;
+  function live(s) {
+    clearInterval(liveT);
+    if (['pedidos', 'recargas', 'comprobantes', 'entregas'].indexOf(s.id) < 0) return;
+    liveT = setInterval(function () {
+      if (document.hidden || document.querySelector('dialog[open]')) return;
+      var a = document.activeElement;
+      if (a && view.contains(a) && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName)) return; // no te interrumpe si estás escribiendo
+      QUIET = true; try { s.go(); } finally { setTimeout(function () { QUIET = false; }, 5000); }
+    }, 12000);
   }
   var dock = null;
   function buildDock() {

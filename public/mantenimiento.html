@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#030806">
+<meta name="robots" content="noindex">
+<title>NEXORA · Sitio en mantenimiento</title>
+<link rel="icon" href="/img/nexora-emblem.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/css/mantenimiento.css?v=43">
+</head>
+<body>
+<div class="bg" aria-hidden="true"><i class="grid"></i><i class="glow g1"></i><i class="glow g2"></i><canvas id="sparks"></canvas><i class="lines"><b></b><b></b><b></b></i></div>
+
+<main class="stage" id="stage">
+  <section class="copy">
+    <button class="logo" id="logo" type="button" aria-label="NEXORA"><img src="/img/mant-logo.webp" alt="NEXORA" width="326" height="71"></button>
+    <div class="pill"><span class="gear" aria-hidden="true"></span><span id="pilltxt">KRYTON TEAM</span></div>
+    <h1 id="title">SITIO EN MANTENIMIENTO</h1>
+    <p class="main" id="message">El equipo de KRYTON está haciendo modificaciones en el sistema para ofrecerte una experiencia aún mejor.</p>
+    <p class="sub" id="sub">¡Volveremos en unos momentos!</p>
+    <div class="bar" aria-hidden="true"><i></i></div>
+    <p class="until" id="until" hidden></p>
+    <div class="soc" id="socials"></div>
+    <p class="foot" id="footer">Gracias por tu paciencia</p>
+  </section>
+  <aside class="art" aria-hidden="true">
+    <img id="art" src="/img/mant-art.webp" alt="" width="860" height="941" decoding="async">
+    <img class="props" src="/img/mant-props.webp" alt="" width="297" height="316" loading="lazy">
+  </aside>
+</main>
+
+<!-- Acceso administrativo: se abre con 5 clics seguidos en el logo. La validación la hace el servidor. -->
+<div class="modal" id="adm" role="dialog" aria-modal="true" aria-labelledby="admt" hidden>
+  <form class="box" id="af" novalidate autocomplete="off">
+    <button type="button" class="x" id="ax" aria-label="Cerrar">&times;</button>
+    <h2 id="admt">ACCESO ADMINISTRATIVO</h2>
+    <p class="hint">Solo personal autorizado de NEXORA.</p>
+    <label>Usuario o correo<input id="au" type="text" autocomplete="username" autocapitalize="none" spellcheck="false" maxlength="120" required></label>
+    <label>Contraseña<input id="ap" type="password" autocomplete="current-password" maxlength="200" required></label>
+    <div id="cap" class="cap"></div>
+    <p id="am" class="am" role="status"></p>
+    <button id="ag" class="go" type="submit">INGRESAR</button>
+  </form>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+<script src="/js/captcha.js?v=43"></script>
+<script src="/js/mantenimiento.js?v=43"></script>
+</body>
+</html>

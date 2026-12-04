@@ -72,9 +72,17 @@
     d.style.setProperty('--h', p.h);
     if (g.icon_url && /^(https:\/\/|\/img\/)/.test(g.icon_url)) {
       var im = document.createElement('img'); im.alt = ''; im.loading = 'lazy'; im.src = g.icon_url;
-      im.addEventListener('error', function () { im.remove(); d.appendChild(svgUse('m-' + p.m, 'mo')); });
+      im.addEventListener('error', function () { im.remove(); fallback(); });
       d.appendChild(im);
-    } else d.appendChild(svgUse('m-' + p.m, 'mo'));
+    } else fallback();
+    // Sin logo: las gift cards muestran las iniciales de la marca (no un dibujo de juego).
+    function fallback() {
+      if (g.category === 'Gift Cards' || g.kind === 'giftcard') {
+        var t = document.createElement('span'); t.className = 'ini';
+        t.textContent = String(g.name || '?').replace(/[^A-Za-z0-9 ]/g, '').trim().split(/\s+/).slice(0, 2).map(function (w) { return w.charAt(0); }).join('').toUpperCase() || 'GC';
+        d.appendChild(t);
+      } else d.appendChild(svgUse('m-' + p.m, 'mo'));
+    }
     return d;
   }
   function coin(cls) { return svgUse('m-coin', cls || 'coin'); }
