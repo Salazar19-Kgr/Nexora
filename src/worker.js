@@ -955,10 +955,13 @@ async function priceSet(env, ctx, body) {
   return json({ product_id: product, country, price_usd: price });
 }
 
-async function resList(env, ctx, name) {
+async function resList(env, ctx, name, url) {
   const r = RES[name];
   need(ctx, r.read);
-  let rows = await sb(env, `${r.table}?select=${encodeURIComponent(r.select)}&order=${r.order}&limit=500`, { service: true });
+  // Para un solo juego se piden solo sus paquetes (la lista completa puede ser muy larga con muchas regiones).
+  const gid = name === "products" && url ? url.searchParams.get("game_id") : null;
+  const f = gid ? `&game_id=eq.${uuidOrFail(gid)}` : "";
+  let rows = await sb(env, `${r.table}?select=${encodeURIComponent(r.select)}&order=${r.order}&limit=${name === "products" ? 5000 : 500}${f}`, { service: true });
   if (name === "products" && !has(ctx, "catalog.write")) {
     rows = rows.map(({ cost, cost_currency, external_sku, ...x }) => x);
   }
@@ -1308,6 +1311,17 @@ async function setRate(env, ctx, body) {
   return json({ quote, rate });
 }
 
+// Limpiar estadísticas: no borra nada, solo fija desde qué momento cuentan las cifras y gráficas. Solo el propietario.
+async function statsReset(env, ctx, body) {
+  if (!ctx.perms.includes("*")) throw bad("Solo el propietario puede limpiar las estadísticas.", 403);
+  const restore = !!(body && body.restore);
+  if (!restore && String((body && body.confirm) || "").trim().toUpperCase() !== "LIMPIAR") throw bad('Escribe LIMPIAR para confirmar.');
+  const at = restore ? "" : new Date().toISOString();
+  await sb(env, "site_settings?on_conflict=key", { method: "POST", service: true, headers: { prefer: "resolution=merge-duplicates,return=minimal" }, body: { key: "stats_from", value: { at, by: ctx.user.id }, updated_at: new Date().toISOString(), updated_by: ctx.user.id } });
+  await audit(env, ctx.user.id, restore ? "stats.restore" : "stats.reset", "site_settings", null, null, { at });
+  return json({ ok: true, stats_from: at || null });
+}
+
 async function stats(env, ctx) {
   need(ctx, "stats");
   const [s, ov, ...rs] = await Promise.all([
@@ -1317,7 +1331,9 @@ async function stats(env, ctx) {
   ]);
   const rates = {};
   RATE_CUR.forEach((q, i) => { rates[q] = rs[i][0] || null; });
-  return json({ ...s, ...(ov ? { overview: ov } : {}), rate: rates.VES, rates });
+  let from = null;
+  try { const r = await sb(env, "site_settings?key=eq.stats_from&select=value", { service: true }); from = (r[0] && r[0].value && r[0].value.at) || null; } catch (e) { /* sin migración 0024 */ }
+  return json({ ...s, ...(ov ? { overview: ov } : {}), rate: rates.VES, rates, stats_from: from, can_reset: ctx.perms.includes("*") });
 }
 
 async function auditList(env, ctx) {
@@ -1344,6 +1360,7 @@ async function admin(env, request, url) {
     return json({ role: ctx.role, username: ctx.username, perms: ctx.perms.includes("*") ? ALL_PERMS : ctx.perms, mfa_enforced: mfaOn(env), telegram: !!(env.TELEGRAM_BOT_TOKEN && env.TELEGRAM_CHAT_ID) });
   }
   if (a === "stats" && m === "GET") return stats(env, ctx);
+  if (a === "stats" && b === "reset" && m === "POST") { limit(`sreset:${ctx.user.id}`, 5, 60000); return statsReset(env, ctx, await readBody(request)); }
   if (a === "appearance" && !b && m === "GET") return appearanceGet(env, ctx);
   if (a === "appearance" && !b && m === "POST") return appearanceSave(env, ctx, await readBody(request));
   if (a === "maintenance" && !b && m === "GET") return maintenanceGet(env, ctx);
@@ -1381,7 +1398,7 @@ async function admin(env, request, url) {
   if (a === "rate" && m === "POST") return setRate(env, ctx, await readBody(request));
   if (a === "prices" && m === "GET") return pricesList(env, ctx);
   if (a === "prices" && m === "POST") return priceSet(env, ctx, await readBody(request));
-  if (RES[a] && !b && m === "GET") return resList(env, ctx, a);
+  if (RES[a] && !b && m === "GET") return resList(env, ctx, a, url);
   if (RES[a] && !b && m === "POST") return resCreate(env, ctx, a, await readBody(request));
   if (RES[a] && b && m === "POST") return resUpdate(env, ctx, a, b, await readBody(request));
   throw bad("No encontrado.", 404);

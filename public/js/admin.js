@@ -438,7 +438,7 @@
       }
       function load() {
         box.replaceChildren(h('p', { class: 'muted', text: 'Cargando…' }));
-        Promise.all([api('products'), api('prices')]).then(function (x) {
+        Promise.all([api('products?game_id=' + encodeURIComponent(game.id)), api('prices')]).then(function (x) {
           var mine = x[0].filter(function (p) { return p.game_id === game.id; }).sort(function (a, b) { return Number(a.price_usd) - Number(b.price_usd); });
           var ve = {}; x[1].forEach(function (z) { if (z.country === 'VE') ve[z.product_id] = Number(z.price_usd); });
           rows = []; box.replaceChildren();
@@ -960,6 +960,22 @@
             api('rate', { body: { quote: qsel.value, rate: inp.value } }).then(function () { toast('Tasa guardada'); viewStats(); }).catch(function (e) { msg.textContent = e.message; });
           } })));
       }
+      if (s.can_reset) {
+        var rs = h('div', { class: 'card rise', style: 'margin-top:12px' },
+          h('h2', { text: 'Limpiar estadísticas' }),
+          h('p', { class: 'muted', text: s.stats_from ? 'Las cifras y gráficas cuentan desde ' + fdt(s.stats_from) + '. Tus pedidos y pagos siguen guardados.' : 'Quita de las gráficas e ingresos las ventas de prueba. No borra pedidos ni pagos: solo empieza a contar desde ahora.' }),
+          h('div', { class: 'row' },
+            h('button', { type: 'button', class: 'btn sm', text: 'Limpiar y empezar de cero', onclick: function () {
+              var t = prompt('Las gráficas e ingresos empezarán de cero desde este momento. Tus pedidos NO se borran.\n\nEscribe LIMPIAR para confirmar:');
+              if (t === null) return;
+              api('stats/reset', { body: { confirm: t } }).then(function () { toast('Estadísticas en cero'); viewStats(); }).catch(function (e) { toast(e.message, true); });
+            } }),
+            s.stats_from ? h('button', { type: 'button', class: 'btn ghost sm', text: 'Volver a contar todo', onclick: function () {
+              api('stats/reset', { body: { restore: true } }).then(function () { toast('Contando todo otra vez'); viewStats(); }).catch(function (e) { toast(e.message, true); });
+            } }) : null));
+        root.append(rs);
+      }
+
       view.replaceChildren(h('div', { class: 'ahead' }, h('div', null, h('h1', { text: 'Resumen' }), h('p', { class: 'muted', text: 'Cómo va NEXORA, en vivo.' }))), root);
       stagger(root, '.rise');
       Array.prototype.forEach.call(root.querySelectorAll('[data-count]'), countUp);
@@ -1419,7 +1435,7 @@
           ur('discord', 'Discord', 'https://discord.gg/…'), ur('telegram', 'Telegram', 'https://t.me/…'), ur('whatsapp', 'WhatsApp', 'https://wa.me/…')),
         h('div', { class: 'card rise' }, h('h2', { text: 'Programación automática' }),
           h('p', { class: 'muted', text: 'Se activa y se desactiva solo en esas fechas, sin que tengas que entrar. El interruptor manual sigue mandando si lo activas.' }),
-          h('label', { class: 'chk' }, en, h('b', { text: 'Usar programación automática' })),
+          h('label', { class: 'mchk' }, en, h('b', { text: 'Usar programación automática' })),
           h('label', { text: 'Inicio' }, st), h('label', { text: 'Fin' }, ed), h('label', { text: 'Zona horaria' }, tzs),
           m.now_local ? h('p', { class: 'muted', text: 'Hora actual en esa zona: ' + String(m.now_local).replace('T', ' ') }) : null),
         canW ? h('div', { class: 'row' }, h('button', { type: 'button', class: 'btn', text: 'Guardar cambios', onclick: save })) : null, say);

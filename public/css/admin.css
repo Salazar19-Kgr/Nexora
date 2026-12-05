@@ -277,10 +277,10 @@ body.isadmin .pe-z .chk{width:auto;flex:1 1 150px}
 .mbtn.is-on{background:linear-gradient(135deg,#0e4a22,#07210f);border-color:#5cff7a}
 .mbtn.is-on .mdot{background:#5cff7a;box-shadow:0 0 12px #5cff7a}
 .mbtn:active{transform:scale(.99)}.mbtn:disabled{opacity:.55;cursor:wait}
-.chk{display:flex;align-items:center;gap:10px;margin:8px 0;cursor:pointer}
-.chk input{width:22px;height:22px;accent-color:#5cff7a;flex:none}
+.mchk{display:flex;align-items:center;gap:10px;margin:8px 0;cursor:pointer}
+.mchk input{width:22px;height:22px;accent-color:#5cff7a;flex:none}
 .mstat{display:grid;grid-template-columns:auto 1fr;gap:4px 14px;margin:12px 0 0;font-size:.92rem}
 .mstat dt{color:var(--mut,#8fa89a)}.mstat dd{margin:0;font-weight:600;overflow-wrap:anywhere}
 .maintview .card{margin-bottom:12px}
-.maintview label:not(.chk){display:flex;flex-direction:column;gap:5px;margin:8px 0;font-size:.85rem}
+.maintview label:not(.mchk){display:flex;flex-direction:column;gap:5px;margin:8px 0;font-size:.85rem}
 .maintview input:not([type=checkbox]),.maintview textarea,.maintview select{width:100%;padding:10px;border-radius:10px;border:1px solid var(--line,#1f3a29);background:var(--bg2,#08110c);color:inherit;font:inherit}
