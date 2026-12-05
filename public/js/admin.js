@@ -919,11 +919,13 @@
       if (todo.children.length) root.append(todo);
       if (allowed.some(function (a) { return a.id === 'apariencia'; })) root.append(h('a', { href: '#apariencia', class: 'btn block rise', style: 'margin-top:12px;text-align:center', text: '🎨 Apariencia de la tienda (temas y Navidad)' }));
 
+      if (window.NXTrade) {
+        var tslot = h('div', { style: 'margin-top:12px' }); root.append(tslot);
+        api('stats/orders?days=90').then(function (d) { tslot.replaceChildren(NXTrade.chart(d.orders || [])); }).catch(function () {});
+      }
       var bento = h('div', { class: 'bento', style: 'margin-top:12px' });
       var daily = ov && ov.daily && ov.daily.length ? ov.daily : null;
       var sum14 = daily ? daily.reduce(function (a, d) { return a + Number(d.usd || 0); }, 0) : 0;
-      bento.append(h('div', { class: 'tile spot w2 rise' }, h('h3', { text: 'Ventas · 14 días' }), num('usd', daily ? sum14 : s.revenue_30d_usd, 'big g'),
-        h('small', { text: daily ? 'Pedidos pagados, en entrega o completados' : 'Últimos 30 días' }), daily ? areaChart(daily) : null));
       bento.append(h('div', { class: 'tile spot w2 rise' }, h('h3', { text: 'Pedidos por estado' }), ov && ov.by_status ? donut(ov.by_status) : h('p', { class: 'muted', text: 'Ejecuta la migración 0015 en Supabase para ver esta gráfica.' })));
       [['Usuarios', s.users, 'int', 'user'], ['Ingresos totales', s.revenue_usd, 'usd', 'wallet'], ['Por entregar', s.orders_paid, 'int', 'bolt'], ['Completados', s.orders_completed, 'int', 'shield'],
        ['Juegos activos', s.games_active, 'int', 'gamepad'], ['Paquetes activos', s.products_active, 'int', 'list']].forEach(function (x) {

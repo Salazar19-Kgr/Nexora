@@ -1322,6 +1322,20 @@ async function statsReset(env, ctx, body) {
   return json({ ok: true, stats_from: at || null });
 }
 
+// Pedidos pagados para la gráfica de trading del Resumen (solo monto y hora; respeta "Limpiar estadísticas").
+async function statsOrders(env, ctx, url) {
+  need(ctx, "stats");
+  const days = Math.max(1, Math.min(365, Math.floor(Number(url.searchParams.get("days"))) || 90));
+  let since = new Date(Date.now() - days * 86400000).toISOString();
+  try {
+    const r = await sb(env, "site_settings?key=eq.stats_from&select=value", { service: true });
+    const at = r[0] && r[0].value && r[0].value.at;
+    if (at && at > since) since = at;
+  } catch (e) { /* sin baseline */ }
+  const rows = await sb(env, `orders?status=in.(paid,delivering,completed)&created_at=gte.${encodeURIComponent(since)}&select=created_at,amount_usd&order=created_at.asc&limit=5000`, { service: true });
+  return json({ since, orders: rows.map((o) => ({ t: Date.parse(o.created_at), a: Number(o.amount_usd) })).filter((o) => o.a > 0) });
+}
+
 async function stats(env, ctx) {
   need(ctx, "stats");
   const [s, ov, ...rs] = await Promise.all([
@@ -1359,6 +1373,7 @@ async function admin(env, request, url) {
     if (ctx.mfaPending) return json({ role: ctx.role, username: ctx.username, perms: [], mfa_required: true });
     return json({ role: ctx.role, username: ctx.username, perms: ctx.perms.includes("*") ? ALL_PERMS : ctx.perms, mfa_enforced: mfaOn(env), telegram: !!(env.TELEGRAM_BOT_TOKEN && env.TELEGRAM_CHAT_ID) });
   }
+  if (a === "stats" && b === "orders" && m === "GET") return statsOrders(env, ctx, url);
   if (a === "stats" && m === "GET") return stats(env, ctx);
   if (a === "stats" && b === "reset" && m === "POST") { limit(`sreset:${ctx.user.id}`, 5, 60000); return statsReset(env, ctx, await readBody(request)); }
   if (a === "appearance" && !b && m === "GET") return appearanceGet(env, ctx);

@@ -284,3 +284,17 @@ body.isadmin .pe-z .chk{width:auto;flex:1 1 150px}
 .maintview .card{margin-bottom:12px}
 .maintview label:not(.mchk){display:flex;flex-direction:column;gap:5px;margin:8px 0;font-size:.85rem}
 .maintview input:not([type=checkbox]),.maintview textarea,.maintview select{width:100%;padding:10px;border-radius:10px;border:1px solid var(--line,#1f3a29);background:var(--bg2,#08110c);color:inherit;font:inherit}
+
+.trade{padding:14px}
+.tr-head{display:flex;flex-wrap:wrap;gap:10px;justify-content:space-between;align-items:flex-start}
+.tr-ttl h3{margin:0;font-size:.82rem;letter-spacing:.12em;text-transform:uppercase;color:var(--mut,#8fa89a)}
+.tr-total{font-size:1.25rem;font-weight:800;margin-top:4px}
+.tr-tf,.tr-tools{display:flex;flex-wrap:wrap;gap:6px}
+.tr-tools{margin:10px 0 6px}
+.trade button{font:inherit;font-size:.78rem;font-weight:700;padding:6px 11px;border-radius:8px;border:1px solid rgba(92,255,122,.25);background:rgba(8,20,12,.7);color:#a9c4b3;cursor:pointer}
+.trade button.on{background:rgba(92,255,122,.16);border-color:#5cff7a;color:#5cff7a}
+.tr-info{display:flex;flex-wrap:wrap;gap:4px 12px;font-size:.76rem;min-height:2.6em;align-items:center;padding:6px 8px;border-radius:8px;background:rgba(0,0,0,.28)}
+.tr-info em{font-style:normal;color:#8fa89a}.tr-info b{font-weight:700}.tr-info .up{color:#18e06f}.tr-info .dn{color:#ff5468}.tr-t{font-weight:800;color:#fff}
+.tr-wrap{width:100%;margin-top:8px;border-radius:10px;overflow:hidden;background:rgba(0,0,0,.25)}
+.tr-wrap canvas{display:block;cursor:crosshair}
+.tr-foot{font-size:.74rem;color:#8fa89a;margin:8px 0 0;line-height:1.4}
