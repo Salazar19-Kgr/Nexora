@@ -11,14 +11,28 @@
     if (g.sold > 0) { var s = document.createElement('div'); s.className = 'sold'; s.textContent = g.sold.toLocaleString('es-VE') + '+ vendidas'; a.append(s); }
     return a;
   }
+  // Agrupa las categorías del proveedor en pocas, siempre iguales (así no salen "RPG / Fantasía" y "RPG / Fantasia" por separado).
+  var ORDER = ['Battle Royale', 'MOBA', 'RPG', 'Estrategia', 'Sandbox / Social', 'Supervivencia'];
+  function grp(c) {
+    var t = String(c || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+    if (!t) return '';
+    if (/battle|shooter|disparo|tiro/.test(t)) return 'Battle Royale';
+    if (/moba/.test(t)) return 'MOBA';
+    if (/rpg|gacha|fantas|rol/.test(t)) return 'RPG';
+    if (/estrateg|strateg/.test(t)) return 'Estrategia';
+    if (/superviv/.test(t)) return 'Supervivencia';
+    if (/sandbox|social|multijugador|casual/.test(t)) return 'Sandbox / Social';
+    return String(c).trim();
+  }
   function render() {
-    var list = games.filter(function (g) { return (!cat || g.category === cat) && (!q || g.name.toLowerCase().includes(q)); });
+    var list = games.filter(function (g) { return (!cat || grp(g.category) === cat) && (!q || g.name.toLowerCase().includes(q)); });
     tiles.replaceChildren();
     if (!list.length) { var e = document.createElement('div'); e.className = 'empty'; e.textContent = 'No hay tarjetas que coincidan.'; tiles.append(e); return; }
     list.forEach(function (g) { tiles.append(tile(g)); });
   }
   function chips() {
-    var set = []; games.forEach(function (g) { if (g.category && set.indexOf(g.category) < 0) set.push(g.category); });
+    var set = []; games.forEach(function (g) { var k = grp(g.category); if (k && set.indexOf(k) < 0) set.push(k); });
+    set.sort(function (a, b) { var x = ORDER.indexOf(a), y = ORDER.indexOf(b); return (x < 0 ? 99 : x) - (y < 0 ? 99 : y) || a.localeCompare(b); });
     cats.replaceChildren();
     if (set.length < 2) return;
     ['Todos'].concat(set).forEach(function (c, i) {
