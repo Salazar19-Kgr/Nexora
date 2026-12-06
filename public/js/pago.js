@@ -1,7 +1,7 @@
 (function () {
   var $ = function (s) { return document.querySelector(s); };
   var oid = new URLSearchParams(location.search).get('o') || '';
-  var token = null, order = null, methods = [], method = null, blob = null, timer = null;
+  var token = null, sbc = null, order = null, methods = [], method = null, blob = null, timer = null;
 
   function say(t, ok) { var m = $('#msg'); m.textContent = t || ''; m.className = 'msg' + (ok ? ' ok' : ''); }
   function usd(n) { return '$' + Number(n).toFixed(2); }
@@ -22,11 +22,16 @@
 
   NX.ready.then(function (o) {
     if (!o.session) { location.replace('/login'); return; }
-    token = o.session.access_token; load(true);
+    token = o.session.access_token; sbc = o.sb || null; load(true);
   });
 
+  // El token de sesión dura ~1 h: se renueva antes de cada consulta para que la pantalla no quede muerta si se queda abierta.
+  function fresh() {
+    if (!sbc) return Promise.resolve();
+    return sbc.auth.getSession().then(function (r) { if (r && r.data && r.data.session) token = r.data.session.access_token; }).catch(function () {});
+  }
   function load(first) {
-    NXApi('/api/orders/' + oid, null, token).then(function (d) {
+    fresh().then(function () { return NXApi('/api/orders/' + oid, null, token); }).then(function (d) {
       var prev = order && order.status; order = d; drawSummary(); route(first, prev);
     }).catch(function (e) {
       if (order && e.status !== 404) { clearTimeout(timer); timer = setTimeout(function () { load(false); }, 2500); return; }
