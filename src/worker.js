@@ -439,6 +439,7 @@ async function maintenancePage(env, request, url, st) {
 async function createOrder(env, request) {
   const user = await needUser(env, request);
   limit(`order:${user.id}`, 15, 60000);
+  if (!(await dbHit(env, `order:${user.id}`, 20, 60))) throw bad("Demasiados intentos. Espera un momento e inténtalo de nuevo.", 429);
   await assertOpen(env);
   const input = await readBody(request);
   if (!input.product_id || typeof input.player !== "object" || !input.player) throw bad("Datos incompletos.");
@@ -584,6 +585,7 @@ const tell = (ectx, env, text) => { const p = notifyAdmin(env, text); if (ectx &
 async function submitProof(env, request, id) {
   const user = await needUser(env, request);
   limit(`proof:${user.id}`, 8, 60000);
+  if (!(await dbHit(env, `proof:${user.id}`, 10, 60))) throw bad("Demasiados intentos. Espera un momento e inténtalo de nuevo.", 429);
   id = uuidOrFail(id);
   if (Number(request.headers.get("content-length") || 0) > 6 * 1024 * 1024) throw bad("La captura es demasiado pesada (máximo 5 MB).", 413);
   const form = await request.formData().catch(() => null);
@@ -1165,6 +1167,7 @@ function topupAmountOk(v) {
 async function topupCreate(env, request) {
   const user = await needUser(env, request);
   limit(`topup:${user.id}`, 6, 60000);
+  if (!(await dbHit(env, `topup:${user.id}`, 8, 60))) throw bad("Demasiados intentos. Espera un momento e inténtalo de nuevo.", 429);
   const b = await readBody(request);
   const amount = topupAmountOk(b.amount);
   const reference = coerce({ t: "text", label: "Referencia", req: true, upper: true, max: 64, re: /^[A-Z0-9._-]{4,64}$/ }, b.reference);
@@ -1215,6 +1218,7 @@ async function topupDecide(env, ctx, id, action, body) {
 async function payBalance(env, request, id) {
   const user = await needUser(env, request);
   limit(`paybal:${user.id}`, 10, 60000);
+  if (!(await dbHit(env, `paybal:${user.id}`, 12, 60))) throw bad("Demasiados intentos. Espera un momento e inténtalo de nuevo.", 429);
   await assertOpen(env);
   const r = await rpc(env, "pay_with_balance", { p_user: user.id, p_order: uuidOrFail(id) });
   return json(r);
