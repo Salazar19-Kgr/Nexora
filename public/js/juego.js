@@ -1,7 +1,8 @@
 (function () {
   var $ = function (s) { return document.querySelector(s); };
   var slug = new URLSearchParams(location.search).get('g') || '';
-  var data = null, sel = null, token = null, busy = false;
+  var data = null, sel = null, token = null, busy = false, qty = 1;
+  function unitTotal() { return sel ? Math.round(Number(sel.price_usd) * qty * 100) / 100 : 0; }
   function usd(n) { return '$' + Number(n).toFixed(2); }
   var SYM = { VES: 'Bs ', DOP: 'RD$ ', MXN: 'MX$ ' };
   function ves(n, r) { return r ? (SYM[data && data.currency] || 'Bs ') + (Number(n) * r).toLocaleString('es-VE', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : ''; }
@@ -73,6 +74,18 @@
       var pr = document.createElement('span'); pr.className = 'pp'; pr.textContent = usd(p.price_usd);
       var sm = document.createElement('small'); sm.className = 'ps'; sm.textContent = d.rate ? '≈ ' + ves(p.price_usd, d.rate) : '';
       if (isGift) b.append(nm, pr, sm); else b.append(NXArt.gem(), nm, pr, sm);
+      if ((p.max_qty || 1) > 1) {
+        // Cantidad (ej. varios pases semanales): aparece al elegir el paquete, junto al precio.
+        var qb = document.createElement('div'); qb.className = 'qty'; qb.hidden = true;
+        var mk = function (txt, label, fn) { var x = document.createElement('span'); x.className = 'qb'; x.setAttribute('role', 'button'); x.tabIndex = 0; x.setAttribute('aria-label', label); x.textContent = txt;
+          var act = function (e) { e.stopPropagation(); e.preventDefault(); fn(); };
+          x.addEventListener('click', act); x.addEventListener('keydown', function (e) { if (e.key === 'Enter' || e.key === ' ') act(e); }); return x; };
+        var num = document.createElement('b'); num.className = 'qn'; num.textContent = '1';
+        var set = function (n) { qty = Math.max(1, Math.min(p.max_qty, n)); num.textContent = String(qty); pr.textContent = qty > 1 ? usd(Number(p.price_usd) * qty) : usd(p.price_usd); sm.textContent = data && data.rate ? '≈ ' + ves(Number(p.price_usd) * qty, data.rate) : ''; refreshCoins(); };
+        qb.append(mk('−', 'Quitar uno', function () { set(qty - 1); }), num, mk('+', 'Agregar otro', function () { set(qty + 1); }));
+        qb.addEventListener('click', function (e) { e.stopPropagation(); });
+        b.append(qb); b._qb = qb; b._reset = function () { qty = 1; num.textContent = '1'; pr.textContent = usd(p.price_usd); sm.textContent = data && data.rate ? '≈ ' + ves(p.price_usd, data.rate) : ''; };
+      }
       b.addEventListener('click', function () { choose(p, b); });
       list.append(b);
     });
@@ -96,17 +109,17 @@
   }
 
   // NexoCoins: 1 moneda = $0.01, hasta el 25 % del precio (el servidor lo recalcula).
-  function coinMax() { return sel && coins ? Math.min(coins, Math.floor(Number(sel.price_usd) * 25)) : 0; }
+  function coinMax() { return sel && coins ? Math.min(coins, Math.floor(unitTotal() * 25)) : 0; }
   function refreshCoins() {
     var row = $('#coinrow'); if (!row) return;
     row.hidden = !(coins > 0 && sel);
     if (!sel) return;
     var on = $('#usecoins').checked, dsc = on ? coinMax() / 100 : 0;
-    var tot = Math.max(Number(sel.price_usd) - dsc, 0);
+    var tot = Math.max(unitTotal() - dsc, 0);
     $('#total').textContent = usd(tot); $('#totves').textContent = data && data.rate ? '≈ ' + ves(tot, data.rate) : '';
     row.classList.toggle('on', on);
     if (coins > 0) $('#coinhint').textContent = on ? 'Usando ' + coinMax() + ' NexoCoins' : 'Tienes ' + coins + ' · ahorras hasta ' + usd(coinMax() / 100);
-    $('#sPrice').textContent = usd(sel.price_usd); $('#sDiscRow').hidden = !on; $('#sDisc').textContent = '−' + usd(dsc);
+    $('#sPrice').textContent = usd(unitTotal()) + (qty > 1 ? '  (' + qty + ' × ' + usd(sel.price_usd) + ')' : ''); $('#sDiscRow').hidden = !on; $('#sDisc').textContent = '−' + usd(dsc);
     $('#sTot').textContent = usd(tot); $('#sVes').textContent = data && data.rate ? 'Equivale a ' + ves(tot, data.rate) : '';
   }
   var ci = $('#coico'); if (ci && window.NXArt) ci.append(NXArt.coin('coin'));
@@ -132,7 +145,9 @@
   });
 
   function choose(p, el) {
+    if (sel !== p) qty = 1;
     sel = p;
+    Array.prototype.forEach.call(document.querySelectorAll('.prow'), function (x) { if (x._qb) { x._qb.hidden = x !== el; if (x !== el && x._reset) x._reset(); } });
     Array.prototype.forEach.call(document.querySelectorAll('.prow'), function (x) { x.classList.toggle('on', x === el); x.setAttribute('aria-checked', x === el ? 'true' : 'false'); });
     var first = $('#step2').hidden; $('#step2').hidden = false; $('#buybar').hidden = false;
     refreshCoins(); refreshCheck(); $('#idres').textContent = '';
@@ -156,7 +171,7 @@
       busy = true; $('#buy').disabled = true; say('Creando tu pedido…', true);
       NXApi('/api/orders', {
         method: 'POST', headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ product_id: sel.id, coupon: $('#coupon').value.trim(), use_coins: $('#usecoins').checked, player: { player_id: pid, server: srv } })
+        body: JSON.stringify({ product_id: sel.id, quantity: qty, coupon: $('#coupon').value.trim(), use_coins: $('#usecoins').checked, player: { player_id: pid, server: srv } })
       }, token).then(function (r) { location.href = '/pago?o=' + encodeURIComponent(r.order_id); })
         .catch(function (e) { busy = false; $('#buy').disabled = false; say(e.message); });
     });

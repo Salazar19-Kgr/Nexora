@@ -70,6 +70,7 @@ const uuidOrFail = (v) => { if (!UUID.test(String(v))) throw bad("Identificador 
 const PG_MSG = {
   cuenta_suspendida: [403, "Tu cuenta está suspendida. Escríbenos por soporte."],
   producto_no_disponible: [404, "Producto no disponible."],
+  cantidad_invalida: [400, "Esa cantidad no está disponible para este paquete."],
   cupon_invalido: [400, "Cupón inválido, vencido o sin usos."],
   cupon_usado: [409, "Ya usaste este cupón."],
   coins_insuficientes: [409, "No tienes suficientes NexoCoins."],
@@ -182,11 +183,11 @@ async function gamePage(env, request, url, slug) {
   const zone = zoneOf(country);
   const currency = LOCAL_CUR[zone];
   const [rows, rate] = await Promise.all([
-    sb(env, `products?game_id=eq.${g[0].id}&status=eq.active&select=id,name,price_usd,product_prices(country,price_usd)`, { service: true }),
+    sb(env, `products?game_id=eq.${g[0].id}&status=eq.active&select=id,name,price_usd,max_qty,product_prices(country,price_usd)`, { service: true }),
     latestRate(env, currency),
   ]);
   const products = rows
-    .map((p) => ({ id: p.id, name: p.name, price_usd: ((p.product_prices || []).find((x) => x.country === zone) || {}).price_usd }))
+    .map((p) => ({ id: p.id, name: p.name, price_usd: ((p.product_prices || []).find((x) => x.country === zone) || {}).price_usd, max_qty: p.max_qty || 1 }))
     .filter((p) => p.price_usd != null)
     .sort((a, b) => Number(a.price_usd) - Number(b.price_usd));
   return json({ game: g[0], regions, products, rate, country, zone, direct: zone !== "GL", locked, currency });
@@ -448,6 +449,8 @@ async function createOrder(env, request) {
   const playerId = isGift ? "giftcard" : String(input.player.player_id || "").trim().slice(0, 64);
   if (!playerId) throw bad("Falta el ID del jugador.");
   const coupon = String(input.coupon || "").trim().slice(0, 32) || null;
+  const qty = input.quantity == null ? 1 : Number(input.quantity);
+  if (!Number.isInteger(qty) || qty < 1 || qty > 10) throw bad("Cantidad inválida.");
   // El precio y el descuento los calcula la base de datos, nunca el navegador.
   const r = await rpc(env, "create_order", {
     p_user: user.id,
@@ -455,6 +458,7 @@ async function createOrder(env, request) {
     p_player: isGift ? { player_id: "giftcard", server: "" } : { player_id: playerId, server: String(input.player.server || "").trim().slice(0, 64) },
     p_coupon: coupon,
     p_use_coins: input.use_coins === true,
+    p_qty: qty,
   });
   return json(r);
 }
@@ -477,7 +481,7 @@ async function myOrder(env, request, id) {
   const user = await needUser(env, request);
   id = uuidOrFail(id);
   const rows = await sb(env,
-    `orders?id=eq.${id}&user_id=eq.${user.id}&select=${encodeURIComponent("id,status,amount_usd,discount_usd,rate_applied,country,player_details,created_at,products(name,games(name,slug,icon_url,category,kind))")}`,
+    `orders?id=eq.${id}&user_id=eq.${user.id}&select=${encodeURIComponent("id,status,quantity,amount_usd,discount_usd,rate_applied,country,player_details,created_at,products(name,games(name,slug,icon_url,category,kind))")}`,
     { service: true });
   if (!rows.length) throw bad("Pedido no encontrado.", 404);
   let items = null;
@@ -858,6 +862,7 @@ const RES = {
       price_usd: { t: "num", label: "Precio en USD", req: true, min: 0, max: 100000 },
       delivery_type: { t: "enum", label: "Entrega", list: ["manual", "code", "api"], def: "manual" },
       old_price_usd: { t: "num", label: "Precio anterior (USD)", min: 0.01, max: 100000 },
+      max_qty: { t: "num", label: "Cantidad máxima por pedido", min: 1, max: 10, int: true, def: 1 },
       status: { t: "enum", label: "Estado", list: ST, def: "active" },
     },
     async beforeCreate(env, out) {
@@ -1085,7 +1090,7 @@ async function ordersList(env, ctx, url) {
   let f = "";
   if (st) { if (!STATUSES.includes(st)) throw bad("Estado no válido."); f = `&status=eq.${st}`; }
   const rows = await sb(env,
-    `orders?select=${encodeURIComponent("id,user_id,amount_usd,discount_usd,status,created_at,country,player_details,rate_applied,products(name,sku,games(name)),payments(id,method,reference,amount,currency,created_at)")}&order=created_at.desc&limit=100${f}`,
+    `orders?select=${encodeURIComponent("id,user_id,quantity,amount_usd,discount_usd,status,created_at,country,player_details,rate_applied,products(name,sku,games(name)),payments(id,method,reference,amount,currency,created_at)")}&order=created_at.desc&limit=100${f}`,
     { service: true });
   const ids = [...new Set(rows.map((o) => o.user_id).filter(Boolean))];
   let names = new Map();
@@ -1903,7 +1908,7 @@ async function fset(env, id, status, o = {}) {
 
 // Un paso de la entrega: consulta el estado si ya se envió; si no, cotiza y compra con llave de idempotencia.
 async function stepFulfillment(env, f) {
-  const orders = await sb(env, `orders?id=eq.${f.order_id}&select=id,amount_usd,status,player_details,products(delivery_type,external_sku,games(provider_game,kind))`, { service: true });
+  const orders = await sb(env, `orders?id=eq.${f.order_id}&select=id,amount_usd,quantity,status,player_details,products(delivery_type,external_sku,games(provider_game,kind))`, { service: true });
   const o = orders[0];
   if (!o || !["delivering", "paid"].includes(o.status)) return; // el pedido ya fue resuelto por otra vía
   const prod = o.products || {};
@@ -1913,6 +1918,10 @@ async function stepFulfillment(env, f) {
   if (!(prod.delivery_type === "api" && game && sku)) return fset(env, f.id, "manual", { error: "sin_oferta_del_proveedor" });
   if (!gdLive(env) && !f.provider_order_id) return fset(env, f.id, "manual", { error: gdConfigured(env) ? "modo_prueba" : "proveedor_sin_configurar" });
 
+  // Varias unidades (ej. 3 pases semanales): una compra al proveedor por unidad, una tras otra; el pedido se completa con la última.
+  const total = Math.max(1, Math.min(10, Number(o.quantity) || 1));
+  const done = Number(f.units_done) || 0;
+  const unitNo = done + 1;
   try {
     let st = null;
     if (f.provider_order_id) {
@@ -1922,18 +1931,27 @@ async function stepFulfillment(env, f) {
       const cat = await g2Catalogue(env, game);
       const q = cat.find((c) => c.name.toLowerCase() === sku.toLowerCase());
       if (!q) return fset(env, f.id, "manual", { error: "paquete_no_existe_en_proveedor" });
-      if (q.amount > Number(o.amount_usd)) return fset(env, f.id, "manual", { error: "costo_mayor_al_precio", cost: q.amount, cur: "USD" });
+      if (q.amount * total > Number(o.amount_usd)) return fset(env, f.id, "manual", { error: "costo_mayor_al_precio", cost: q.amount * total, cur: "USD" });
       const pd = o.player_details || {};
-      const req = { catalogue_name: q.name, player_id: String(pd.player_id || ""), remark: `nexora ${String(o.id).slice(0, 8)}` };
+      const req = { catalogue_name: q.name, player_id: String(pd.player_id || ""), remark: `nexora ${String(o.id).slice(0, 8)}${total > 1 ? ` ${unitNo}/${total}` : ""}` };
       if (pd.server) req.server_id = String(pd.server);
-      const r = await gd(env, `/v1/games/${encodeURIComponent(game)}/order`, req, "POST", { idem: f.id }); // f.id (uuid, 36 caracteres): un reintento nunca compra dos veces
+      // Llave de idempotencia por unidad: la 1.ª es el id de la entrega; las siguientes cambian los 2 últimos caracteres (sigue de 36).
+      const idem = unitNo === 1 ? f.id : f.id.slice(0, 34) + String(unitNo).padStart(2, "0");
+      const r = await gd(env, `/v1/games/${encodeURIComponent(game)}/order`, req, "POST", { idem }); // un reintento nunca compra dos veces
       st = r.order || {};
-      await fset(env, f.id, "submitted", { order: st.order_id != null ? String(st.order_id) : null, pstatus: st.status || "PENDING", cost: Number.isFinite(Number(st.price)) && Number(st.price) > 0 ? Number(st.price) : q.amount, cur: "USD", retry: 30 });
+      await fset(env, f.id, "submitted", { order: st.order_id != null ? String(st.order_id) : null, pstatus: st.status || "PENDING", cost: Number.isFinite(Number(st.price)) && Number(st.price) > 0 ? Number(st.price) : null, cur: "USD" });
     }
     const s = String(st.status || "").toUpperCase();
     const pid = st.order_id != null ? String(st.order_id) : f.provider_order_id || null;
-    if (GD_OK.includes(s)) return fset(env, f.id, "completed", { order: pid, pstatus: s });
-    if (GD_FAIL.includes(s)) return fset(env, f.id, "failed", { order: pid, pstatus: s, error: String(st.message || st.remark || s).slice(0, 200) });
+    if (GD_OK.includes(s)) {
+      if (unitNo >= total) {
+        const sum = total > 1 ? Number(f.units_cost || 0) + Number(f.cost || (Number(st.price) > 0 ? Number(st.price) : 0)) : null;
+        return fset(env, f.id, "completed", { order: pid, pstatus: s, ...(sum ? { cost: sum, cur: "USD" } : {}) });
+      }
+      await rpc(env, "fulfillment_unit_done", { p_id: f.id, p_ref: pid, p_cost: Number(st.price) > 0 ? Number(st.price) : null });
+      return;
+    }
+    if (GD_FAIL.includes(s)) return fset(env, f.id, "failed", { order: pid, pstatus: s, error: `${total > 1 ? `unidad ${unitNo}/${total}: ` : ""}${String(st.message || st.remark || s)}`.slice(0, 200) });
     return fset(env, f.id, "submitted", { order: pid, pstatus: s || "PENDING", retry: 30 });
   } catch (e) {
     const code = e instanceof GdError ? e.code : "ERROR";
@@ -1991,7 +2009,16 @@ async function processFulfillments(env) {
     await rpc(env, "claim_deliveries", { p_limit: 10 });
     const rows = await sb(env, `fulfillments?status=in.(queued,submitted)&next_try_at=lte.${encodeURIComponent(new Date().toISOString())}&order=created_at.asc&limit=10&select=*`, { service: true });
     for (const f of rows) {
-      try { await stepFulfillment(env, f); } catch (e) { /* se reintenta en el próximo ciclo */ }
+      try {
+        let cur = f;
+        // Pedidos de varias unidades: al terminar una se compra la siguiente enseguida (sin esperar al siguiente minuto).
+        for (let i = 0; i < 10; i++) {
+          await stepFulfillment(env, cur);
+          const nx = await sb(env, `fulfillments?id=eq.${cur.id}&select=*`, { service: true });
+          if (!nx[0] || nx[0].status !== "queued" || nx[0].units_done === cur.units_done) break;
+          cur = nx[0];
+        }
+      } catch (e) { /* se reintenta en el próximo ciclo */ }
     }
     return { processed: rows.length };
   } finally { delivering = false; }

@@ -246,7 +246,7 @@
         var margin = r.cost != null && r.cost_currency === 'USD' && Number(r.cost) > 0 ? 'Margen ' + usd(r.price_usd - r.cost) : null;
         return {
           title: r.name, sub: (r.games ? r.games.name : 'Juego') + ' · ' + r.sku,
-          chips: [pricesChip(r, ex)].concat(['Venezuela ' + usd(r.price_usd), r.cost != null ? 'Costo ' + Number(r.cost) + ' ' + r.cost_currency : null, margin, ES.delivery[r.delivery_type] || r.delivery_type, r.delivery_type === 'api' && r.external_sku ? 'G2Bulk: ' + r.external_sku : null, Number(r.old_price_usd) > Number(r.price_usd) ? 'Antes ' + usd(r.old_price_usd) : null]),
+          chips: [pricesChip(r, ex)].concat(['Venezuela ' + usd(r.price_usd), r.max_qty > 1 ? 'Hasta ×' + r.max_qty : null, r.cost != null ? 'Costo ' + Number(r.cost) + ' ' + r.cost_currency : null, margin, ES.delivery[r.delivery_type] || r.delivery_type, r.delivery_type === 'api' && r.external_sku ? 'G2Bulk: ' + r.external_sku : null, Number(r.old_price_usd) > Number(r.price_usd) ? 'Antes ' + usd(r.old_price_usd) : null]),
           badge: ES.pub[r.status]
         };
       },
@@ -256,6 +256,7 @@
           { k: 'name', label: 'Nombre del paquete', max: 80, hint: 'Ej: 100 Diamantes' },
           { k: 'price_usd', label: 'Precio en Venezuela (USD)', type: 'number', step: '0.01', hint: 'Los demás países se fijan con el botón “Precios por país”.' },
           { k: 'old_price_usd', label: 'Precio anterior en Venezuela (USD, opcional)', type: 'number', step: '0.01', hint: 'Si lo pones y es mayor que el precio actual, la tienda muestra el % de descuento real en ese juego. Déjalo vacío para quitarlo.' },
+          { k: 'max_qty', label: 'Cantidad máxima por pedido', type: 'number', step: '1', def: 1, hint: '1 = el cliente solo puede pedir uno. Para pases semanales pon 5: el cliente podrá agregar de 1 a 5 y se le cobra y entrega cada uno.' },
           { k: 'cost', label: 'Costo (lo que te cuesta)', type: 'number', step: '0.01', def: 0 },
           { k: 'cost_currency', label: 'Moneda del costo', type: 'select', opts: [['USD', 'USD'], ['VES', 'Bs (VES)'], ['USDT', 'USDT']], def: 'USD' },
           { k: 'delivery_type', label: 'Entrega', type: 'select', opts: [['manual', 'Manual (tú la haces)'], ['code', 'Códigos'], ['api', 'API del proveedor']], def: 'manual' },
@@ -1140,7 +1141,7 @@
         list.append(h('div', { class: 'arow col' },
           h('div', { class: 'ainfo' },
             h('b', { text: 'Ref ' + p.reference + ' · ' + (m.name || 'Método') }),
-            h('small', { text: (p.username || 'usuario') + ' · ' + game + ' · ' + ((o.products && o.products.name) || '') + ' · ID ' + (pd.player_id || '—') + ' · ' + when(p.created_at) }),
+            h('small', { text: (p.username || 'usuario') + ' · ' + game + ' · ' + ((o.products && o.products.name) || '') + (o.quantity > 1 ? ' ×' + o.quantity : '') + ' · ID ' + (pd.player_id || '—') + ' · ' + when(p.created_at) }),
             chips(['Debe pagar ' + exp, 'Pedido ' + usd(o.amount_usd)])),
           p.has_image ? h('div', { class: 'olines' }, see, img) : h('small', { class: 'muted', text: 'Sin captura.' }),
           h('div', { class: 'aact' },

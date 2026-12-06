@@ -36,7 +36,7 @@
     var s = $('#sum'); s.replaceChildren();
     var logo = NXArt.logo(g, 'mid');
     var t = document.createElement('div'); t.className = 'st-txt';
-    var b = document.createElement('b'); b.textContent = (g.name || 'Juego') + ' · ' + ((order.products && order.products.name) || 'Paquete');
+    var b = document.createElement('b'); b.textContent = (g.name || 'Juego') + ' · ' + ((order.products && order.products.name) || 'Paquete') + (order.quantity > 1 ? ' ×' + order.quantity : '');
     var sm = document.createElement('small'); var pd = order.player_details || {};
     sm.textContent = g.kind === 'giftcard' ? 'Gift Card · recibes un código' : 'ID ' + (pd.player_id || '—') + (pd.server ? ' · Servidor ' + pd.server : '');
     t.append(b, sm);

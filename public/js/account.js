@@ -42,7 +42,7 @@
 
   function loadOrders(sb, list) {
     var lim = Number(list.dataset.limit) || 10;
-    sb.from('orders').select('id,amount_usd,status,created_at,products(name,games(name,slug,category,icon_url))')
+    sb.from('orders').select('id,amount_usd,status,quantity,created_at,products(name,games(name,slug,category,icon_url))')
       .order('created_at', { ascending: false }).limit(lim).then(function (r) {
         list.replaceChildren();
         if (r.error) { var e = document.createElement('p'); e.className = 'muted'; e.textContent = 'No se pudieron cargar tus pedidos.'; list.append(e); return; }
@@ -50,7 +50,7 @@
         if (!r.data.length) { var p = document.createElement('p'); p.className = 'muted'; p.textContent = 'Aún no tienes pedidos. ¡Haz tu primera recarga!'; list.append(p); return; }
         r.data.forEach(function (x) {
           var g = (x.products && x.products.games) || { name: 'Juego', slug: 'x' };
-          var pname = (x.products && x.products.name) || 'Paquete';
+          var pname = ((x.products && x.products.name) || 'Paquete') + (x.quantity > 1 ? ' ×' + x.quantity : '');
           var st = STATUS[x.status] || [x.status, 'wait'];
           var row = document.createElement('a'); row.className = 'order'; row.href = '/pago?o=' + encodeURIComponent(x.id);
           var t = document.createElement('div'); t.className = 't';

@@ -568,3 +568,10 @@ a:focus-visible,button:focus-visible{outline:2px solid rgba(92,255,122,.8);outli
 .tbadge{flex:none;padding:3px 10px;border-radius:99px;font-size:.78rem;font-weight:700;background:rgba(245,181,10,.15);color:#ffd36a;border:1px solid rgba(245,181,10,.5)}
 .t-approved .tbadge{background:rgba(92,255,122,.15);color:#5cff7a;border-color:rgba(92,255,122,.5)}
 .t-rejected .tbadge{background:rgba(255,92,92,.15);color:#ff8a8a;border-color:rgba(255,92,92,.5)}
+
+/* Cantidad de un paquete (ej. varios pases semanales) */
+.prow{position:relative}
+.qty{display:flex;align-items:center;justify-content:center;gap:8px;margin-top:8px;padding:0 6px 8px}
+.qty .qb{width:30px;height:30px;flex:none;border-radius:10px;display:grid;place-items:center;font-size:1.3rem;font-weight:800;line-height:1;background:rgba(22,217,74,.15);border:1px solid var(--acc,#16d94a);color:var(--hi,#5cff7a);cursor:pointer;user-select:none;-webkit-tap-highlight-color:transparent}
+.qty .qb:active{transform:scale(.92)}
+.qty .qn{min-width:28px;text-align:center;font-size:1.1rem}
