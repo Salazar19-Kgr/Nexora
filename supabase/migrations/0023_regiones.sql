@@ -1,5 +1,5 @@
 -- NEXORA · 0023 · Regiones de un juego (ej. Free Fire LATAM, Brazil, Global)
--- Una región es otro juego (con su código de G2Bulk y sus paquetes) que apunta al juego principal con region_of.
+-- Una región es otro juego (con su código del proveedor y sus paquetes) que apunta al juego principal con region_of.
 -- Solo el juego principal sale en las listas; al abrirlo el cliente elige su región. Se puede ejecutar más de una vez.
 alter table games add column if not exists region_of uuid references games(id) on delete set null;
 alter table games add column if not exists region_label text;

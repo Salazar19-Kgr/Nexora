@@ -849,7 +849,7 @@ const RES = {
       icon_url: { t: "text", label: "Logo (enlace https://…)", max: 300, re: /^(https:\/\/|\/img\/)[^\s"'<>]+$/ },
       required_fields: { t: "fields", label: "Datos requeridos", def: ["player_id"] },
       status: { t: "enum", label: "Estado", list: ST, def: "draft" },
-      provider_game: { t: "text", label: "Código del juego en G2Bulk", max: 40, re: /^[A-Za-z0-9_-]{1,40}$/ },
+      provider_game: { t: "text", label: "Código del juego en el proveedor", max: 40, re: /^[A-Za-z0-9_-]{1,40}$/ },
       kind: { t: "enum", label: "Tipo", list: ["game", "giftcard"], def: "game", once: true },
       region_label: { t: "text", label: "Nombre de la región", max: 40 },
       sort_order: { t: "num", label: "Orden", int: true, min: 0, max: 9999, def: 100 },
@@ -861,7 +861,7 @@ const RES = {
       game_id: { t: "uuid", label: "Juego", req: true },
       sku: { t: "text", label: "SKU", max: 60, upper: true, once: true, re: /^[A-Z0-9_-]{3,60}$/ },
       name: { t: "text", label: "Nombre del paquete", req: true, max: 80 },
-      external_sku: { t: "text", label: "Nombre del paquete en G2Bulk", max: 80 },
+      external_sku: { t: "text", label: "Nombre del paquete en el proveedor", max: 80 },
       cost: { t: "num", label: "Costo", min: 0, max: 1000000, def: 0 },
       cost_currency: { t: "enum", label: "Moneda del costo", list: ["USD", "VES", "USDT"], def: "USD" },
       price_usd: { t: "num", label: "Precio en USD", req: true, min: 0, max: 100000 },
@@ -1561,7 +1561,7 @@ async function health(env) {
 }
 
 // ======================================================================
-//  PROVEEDOR DE RECARGAS (G2Bulk) y entrega automática
+//  PROVEEDOR DE RECARGAS  y entrega automática
 //  Secreto en Cloudflare: G2BULK_API_KEY. Las compras son reales siempre; PROVIDER_LIVE=0 las pausa (emergencia)
 //  (sin eso, los pedidos quedan en "manual" y nunca se gasta saldo del proveedor).
 // ======================================================================
@@ -1573,9 +1573,9 @@ class GdError extends Error {
   constructor(code, message, retry) { super(message || code); this.code = code; this.retry = !!retry; }
 }
 
-// Cliente de G2Bulk (https://api.g2bulk.com). La llave va solo en el servidor (cabecera X-API-Key).
+// Cliente del proveedor (https://api.g2bulk.com). La llave va solo en el servidor (cabecera X-API-Key).
 async function gd(env, path, body, method = "POST", { auth = true, idem = null, expect = null } = {}) {
-  if (auth && !gdConfigured(env)) throw new GdError("SIN_TOKEN", "Falta G2BULK_API_KEY", false);
+  if (auth && !gdConfigured(env)) throw new GdError("SIN_TOKEN", "Falta la llave del proveedor", false);
   const base = String(env.G2BULK_URL || "https://api.g2bulk.com").replace(/\/+$/, "");
   const headers = { accept: "application/json" };
   if (auth) headers["x-api-key"] = env.G2BULK_API_KEY;
@@ -1585,7 +1585,7 @@ async function gd(env, path, body, method = "POST", { auth = true, idem = null, 
   const tm = setTimeout(() => ac.abort(), 15000);
   let res, txt;
   try { res = await fetch(base + path, { method, headers, body: body ? JSON.stringify(body) : undefined, signal: ac.signal }); txt = await res.text(); }
-  catch (e) { throw new GdError("RED", "G2Bulk no respondió", true); }
+  catch (e) { throw new GdError("RED", "el proveedor no respondió", true); }
   finally { clearTimeout(tm); }
   let j = null;
   try { j = txt ? JSON.parse(txt) : null; } catch (e) { j = null; }
@@ -1617,17 +1617,17 @@ async function providerInfo(env, ctx) {
   return json(out);
 }
 
-// Lista de juegos de G2Bulk (para elegir el código al conectar un juego).
+// Lista de juegos del proveedor (para elegir el código al conectar un juego).
 async function providerGames(env, ctx) {
   need(ctx, "catalog.write");
   let r;
   try { r = await gd(env, "/v1/games", null, "GET", { auth: false }); }
-  catch (e) { throw bad(`G2Bulk respondió: ${e.code}`, 502); }
+  catch (e) { throw bad(`el proveedor respondió: ${e.code}`, 502); }
   const rows = Array.isArray(r.games) ? r.games : [];
   return json(rows.map((g) => ({ code: String(g.code || "").slice(0, 40), name: String(g.name || g.title || g.code || "").slice(0, 80) })).filter((g) => /^[A-Za-z0-9_-]{1,40}$/.test(g.code)));
 }
 
-// El catálogo del proveedor casi no cambia: se guarda 5 minutos en memoria para no pedirlo en cada recarga (ahorra un viaje a G2Bulk).
+// El catálogo del proveedor casi no cambia: se guarda 5 minutos en memoria para no pedirlo en cada recarga (ahorra un viaje al proveedor).
 const CAT_CACHE = new Map();
 async function g2Catalogue(env, code, fresh = false) {
   const hit = CAT_CACHE.get(code);
@@ -1640,10 +1640,10 @@ async function g2Catalogue(env, code, fresh = false) {
   return v;
 }
 async function g2CatalogueAdmin(env, code) {
-  try { return await g2Catalogue(env, code, true); } catch (e) { throw bad(`G2Bulk respondió: ${e.code || "error"}`, 502); }
+  try { return await g2Catalogue(env, code, true); } catch (e) { throw bad(`el proveedor respondió: ${e.code || "error"}`, 502); }
 }
 
-// Vista previa del catálogo de un juego (costos de G2Bulk).
+// Vista previa del catálogo de un juego (costos del proveedor).
 async function providerCatalog(env, ctx, body) {
   need(ctx, "catalog.write");
   return json(await g2CatalogueAdmin(env, gameCode(body && body.game)));
@@ -1667,8 +1667,8 @@ const marginOf = (v) => {
   return m;
 };
 
-// Importa los paquetes de un juego de G2Bulk: actualiza el costo de los que ya existen y crea los nuevos con costo + margen.
-// Opciones: reprice (recalcula también el precio de los existentes), pause_missing (pausa los que ya no están en G2Bulk), publish (los nuevos salen activos).
+// Importa los paquetes de un juego del proveedor: actualiza el costo de los que ya existen y crea los nuevos con costo + margen.
+// Opciones: reprice (recalcula también el precio de los existentes), pause_missing (pausa los que ya no están en el proveedor), publish (los nuevos salen activos).
 // Pocas llamadas a la base (máx. ~9) para no pasar el límite de subpeticiones de Cloudflare.
 async function providerImport(env, ctx, body) {
   need(ctx, "catalog.write");
@@ -1679,7 +1679,7 @@ async function providerImport(env, ctx, body) {
   const games = await sb(env, `games?id=eq.${gameId}&select=id,slug`, { service: true });
   if (!games.length) throw bad("Juego no encontrado.", 404);
   const cat = await g2CatalogueAdmin(env, code);
-  if (!cat.length) throw bad("G2Bulk no devolvió paquetes para ese juego.", 404);
+  if (!cat.length) throw bad("el proveedor no devolvió paquetes para ese juego.", 404);
   await sb(env, `games?id=eq.${gameId}`, { method: "PATCH", service: true, body: { provider_game: code } });
   const mine = await sb(env, `products?game_id=eq.${gameId}&select=*&limit=1000`, { service: true });
   const byExt = new Map(), byName = new Map();
@@ -1735,7 +1735,7 @@ async function priceBulk(env, ctx, body) {
     if (it.name !== undefined) {
       const nm = String(it.name || "").trim();
       if (nm.length < 1 || nm.length > 80) throw bad("El nombre del paquete debe tener entre 1 y 80 letras.");
-      row.name = nm; // solo es el texto que ve el cliente; el nombre del paquete en G2Bulk (external_sku) no cambia
+      row.name = nm; // solo es el texto que ve el cliente; el nombre del paquete en el proveedor (external_sku) no cambia
     }
     rows.push(row);
   }
@@ -1766,7 +1766,7 @@ async function priceMargin(env, ctx, body) {
 }
 
 
-// ---------- Gift Cards (G2Bulk): marcas = categorías de productos; denominaciones = productos ----------
+// ---------- Gift Cards : marcas = categorías de productos; denominaciones = productos ----------
 const pickImg = (o) => {
   if (!o || typeof o !== "object") return null;
   for (const k of ["image_url", "image", "icon_url", "icon", "logo_url", "logo", "thumbnail", "thumb", "picture", "img", "photo"]) {
@@ -1784,14 +1784,14 @@ async function providerGiftBrands(env, ctx) {
   need(ctx, "catalog.write");
   let r;
   try { r = await gd(env, "/v1/category", null, "GET", { auth: false }); }
-  catch (e) { throw bad(`G2Bulk respondió: ${e.code}`, 502); }
+  catch (e) { throw bad(`el proveedor respondió: ${e.code}`, 502); }
   const rows = Array.isArray(r.categories) ? r.categories : [];
   return json(rows.map((c) => ({ id: Number(c.id), name: pickName(c) || String(c.id), image: pickImg(c), products: Number(c.products_count ?? c.product_count ?? c.total_products ?? 0) || null })).filter((c) => Number.isInteger(c.id) && c.id > 0));
 }
 async function g2Products(env, categoryId) {
   let r;
   try { r = await gd(env, `/v1/category/${categoryId}`, null, "GET", { auth: false }); }
-  catch (e) { throw bad(`G2Bulk respondió: ${e.code || "error"}`, 502); }
+  catch (e) { throw bad(`el proveedor respondió: ${e.code || "error"}`, 502); }
   const cat = r.category && typeof r.category === "object" ? r.category : r;
   const rows = (Array.isArray(r.products) ? r.products : [])
     .map((p) => {
@@ -1815,7 +1815,7 @@ async function providerGiftImport(env, ctx, body) {
   const margin = marginOf(body && body.margin_pct);
   const reprice = !!(body && body.reprice), pauseMissing = !!(body && body.pause_missing), publish = !!(body && body.publish);
   const src = await g2Products(env, catId);
-  if (!src.products.length) throw bad("G2Bulk no devolvió productos para esa marca.", 404);
+  if (!src.products.length) throw bad("el proveedor no devolvió productos para esa marca.", 404);
   const given = String((body && body.name) || "").trim().slice(0, 80);
   const img = (body && /^https:\/\/[^\s"'<>]{4,300}$/.test(String(body.image || "")) ? String(body.image) : null) || src.image;
   const nm = given || src.name || `Gift Card ${catId}`;
@@ -1860,7 +1860,7 @@ async function providerGiftImport(env, ctx, body) {
   return json({ game_id: game.id, name: game.name, created_game: createdGame, updated: seen.size, created: ins.length, paused, total: src.products.length });
 }
 
-// ---------- Regiones de un juego: crea el juego-región y trae sus paquetes de G2Bulk ----------
+// ---------- Regiones de un juego: crea el juego-región y trae sus paquetes del proveedor ----------
 async function regionAdd(env, ctx, body) {
   need(ctx, "catalog.write");
   const parentId = uuidOrFail(body && body.parent_id);
@@ -1872,11 +1872,11 @@ async function regionAdd(env, ctx, body) {
   if (!par) throw bad("Juego no encontrado.", 404);
   if (par.region_of) throw bad("Elige el juego principal, no una región.");
   const cat = await g2CatalogueAdmin(env, code);
-  if (!cat.length) throw bad("G2Bulk no devolvió paquetes para ese código.", 404);
+  if (!cat.length) throw bad("el proveedor no devolvió paquetes para ese código.", 404);
   let slug = `${par.slug}-${slugify(label)}`.slice(0, 40).replace(/-+$/, "");
   if (!/^[a-z0-9-]{2,40}$/.test(slug)) throw bad("Nombre de región no válido.");
   const exists = (await sb(env, `games?slug=eq.${encodeURIComponent(slug)}&select=id,region_of&limit=1`, { service: true }))[0];
-  if (exists) throw bad("Ya existe esa región (mismo nombre). Usa “Importar de G2Bulk” en ella.", 409);
+  if (exists) throw bad("Ya existe esa región (mismo nombre). Usa “Importar del proveedor” en ella.", 409);
   const row = { slug, name: `${par.name} ${label}`.slice(0, 80), category: par.category, description: par.description, icon_url: par.icon_url, required_fields: par.required_fields, status: publish ? "active" : "draft", provider_game: code, region_of: parentId, region_label: label, sort_order: 100, kind: "game" };
   const g = (await sb(env, "games", { method: "POST", service: true, headers: { prefer: "return=representation" }, body: row }))[0];
   if (!par.region_label) await sb(env, `games?id=eq.${parentId}`, { method: "PATCH", service: true, body: { region_label: body && body.parent_label ? String(body.parent_label).trim().slice(0, 40) || "LATAM" : "LATAM" } });
@@ -1993,7 +1993,7 @@ async function stepFulfillment(env, f) {
   }
 }
 
-// Gift cards: se compra el producto en G2Bulk y se guardan los códigos en la entrega (solo el dueño del pedido los ve).
+// Gift cards: se compra el producto en el proveedor y se guardan los códigos en la entrega (solo el dueño del pedido los ve).
 const giftItems = (r) => {
   const a = Array.isArray(r.delivery_items) ? r.delivery_items : Array.isArray(r.items) ? r.items : [];
   return a.map((x) => (typeof x === "string" ? x : x && typeof x === "object" ? String(x.code || x.pin || x.key || x.serial || x.value || JSON.stringify(x)) : String(x))).map((x) => x.trim().slice(0, 500)).filter(Boolean).slice(0, 20);

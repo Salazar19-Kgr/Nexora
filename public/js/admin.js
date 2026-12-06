@@ -204,10 +204,10 @@
           h('button', { class: 'btn sm', text: 'Editar precios', onclick: function () { pricesEditor(r, reload); } }),
           r.region_of ? null : h('button', { class: 'btn ghost sm', text: 'Regiones', onclick: function () { regionsDialog(r, reload); } }),
           h('button', { class: 'btn sm', text: r.icon_url ? 'Cambiar logo' : 'Subir logo', onclick: function () { pickLogo(r, reload); } }),
-          h('button', { class: 'btn ghost sm', text: 'Importar de G2Bulk', onclick: function () { g2Dialog(r, reload); } }));
+          h('button', { class: 'btn ghost sm', text: 'Importar del proveedor', onclick: function () { g2Dialog(r, reload); } }));
       },
       item: function (r) {
-        return { title: r.name, sub: r.category + ' · /' + r.slug + (r.icon_url ? ' · con logo' : ' · sin logo'), chips: [r.region_of ? 'Región: ' + (r.region_label || '—') : (r.region_label ? 'Principal: ' + r.region_label : null), 'Orden ' + r.sort_order, r.provider_game ? 'G2Bulk: ' + r.provider_game : null, 'Datos: ' + (r.required_fields || []).join(' + ')], badge: ES.pub[r.status] };
+        return { title: r.name, sub: r.category + ' · /' + r.slug + (r.icon_url ? ' · con logo' : ' · sin logo'), chips: [r.region_of ? 'Región: ' + (r.region_label || '—') : (r.region_label ? 'Principal: ' + r.region_label : null), 'Orden ' + r.sort_order, r.provider_game ? 'Proveedor: ' + r.provider_game : null, 'Datos: ' + (r.required_fields || []).join(' + ')], badge: ES.pub[r.status] };
       },
       fields: function (row) {
         return [
@@ -246,7 +246,7 @@
         var margin = r.cost != null && r.cost_currency === 'USD' && Number(r.cost) > 0 ? 'Margen ' + usd(r.price_usd - r.cost) : null;
         return {
           title: r.name, sub: (r.games ? r.games.name : 'Juego') + ' · ' + r.sku,
-          chips: [pricesChip(r, ex)].concat(['Venezuela ' + usd(r.price_usd), r.max_qty > 1 ? 'Hasta ×' + r.max_qty : null, r.cost != null ? 'Costo ' + Number(r.cost) + ' ' + r.cost_currency : null, margin, ES.delivery[r.delivery_type] || r.delivery_type, r.delivery_type === 'api' && r.external_sku ? 'G2Bulk: ' + r.external_sku : null, Number(r.old_price_usd) > Number(r.price_usd) ? 'Antes ' + usd(r.old_price_usd) : null]),
+          chips: [pricesChip(r, ex)].concat(['Venezuela ' + usd(r.price_usd), r.max_qty > 1 ? 'Hasta ×' + r.max_qty : null, r.cost != null ? 'Costo ' + Number(r.cost) + ' ' + r.cost_currency : null, margin, ES.delivery[r.delivery_type] || r.delivery_type, r.delivery_type === 'api' && r.external_sku ? 'Proveedor: ' + r.external_sku : null, Number(r.old_price_usd) > Number(r.price_usd) ? 'Antes ' + usd(r.old_price_usd) : null]),
           badge: ES.pub[r.status]
         };
       },
@@ -262,7 +262,7 @@
           { k: 'delivery_type', label: 'Entrega', type: 'select', opts: [['manual', 'Manual (tú la haces)'], ['code', 'Códigos'], ['api', 'API del proveedor']], def: 'manual' },
           { k: 'status', label: 'Estado', type: 'select', opts: PUB_OPTS, def: 'draft', hint: 'Actívalo cuando tengas con qué entregarlo.' },
           { k: 'sku', label: 'SKU', max: 60, upper: true, disabled: !!row, hint: row ? '' : 'Déjalo vacío y se genera solo.' },
-          { k: 'external_sku', label: 'Nombre del paquete en G2Bulk', max: 80, hint: 'Igual que en el catálogo de G2Bulk (ej: 55, Weekly). Lo llena solo “Importar de G2Bulk” en Juegos.' }
+          { k: 'external_sku', label: 'Nombre del paquete en el proveedor', max: 80, hint: 'Igual que en el catálogo del proveedor (ej: 55, Weekly). Lo llena solo “Importar del proveedor” en Juegos.' }
         ];
       }
     },
@@ -366,10 +366,10 @@
     }
   };
 
-  // ---------- G2Bulk: importar paquetes y costos de un juego ----------
+  // ---------- Proveedor: importar paquetes y costos de un juego ----------
   function g2Dialog(game, reload) {
     openDialog(function (dlg, close) {
-      var sel = h('select', { 'aria-label': 'Juego en G2Bulk' }, h('option', { value: '', text: 'Cargando juegos…' }));
+      var sel = h('select', { 'aria-label': 'Juego en el proveedor' }, h('option', { value: '', text: 'Cargando juegos…' }));
       var margin = h('input', { type: 'number', min: '0', max: '500', step: '1', value: '25', 'aria-label': 'Margen en porcentaje' });
       var auto = h('input', { type: 'checkbox' });
       var reprice = h('input', { type: 'checkbox' });
@@ -387,24 +387,24 @@
         if (!sel.value) return;
         prev.replaceChildren(h('p', { class: 'muted', text: 'Leyendo catálogo…' }));
         api('provider/catalog', { body: { game: sel.value } }).then(function (rows) {
-          prev.replaceChildren(h('p', { class: 'muted small', text: rows.length + ' paquetes en G2Bulk (costo en USD)' }));
+          prev.replaceChildren(h('p', { class: 'muted small', text: rows.length + ' paquetes en el proveedor (costo en USD)' }));
           rows.forEach(function (c) { prev.append(h('div', { class: 'arow' }, h('div', { class: 'ainfo' }, h('b', { text: c.name }), chips(['Costo ' + c.amount])))); });
         }).catch(function (e) { prev.replaceChildren(); msg.textContent = e.message; });
       }
       sel.addEventListener('change', look);
-      dlg.append(h('h2', { text: 'G2Bulk · ' + game.name }),
+      dlg.append(h('h2', { text: 'Proveedor · ' + game.name }),
         h('p', { class: 'muted', text: 'Trae los paquetes y sus costos. Los que ya existen solo actualizan el costo (tu precio no cambia). Los nuevos se crean en borrador con costo + margen.' }),
-        h('label', { text: 'Juego en G2Bulk' }), sel,
+        h('label', { text: 'Juego en el proveedor' }), sel,
         h('label', { text: 'Margen para los paquetes nuevos (%)' }), margin,
         h('label', { class: 'chk' }, auto, ' Poner entrega automática en todos los paquetes importados'),
         h('label', { class: 'chk' }, reprice, ' Recalcular también el precio de los que ya existen (costo + margen)'),
-        h('label', { class: 'chk' }, pauseM, ' Pausar los paquetes que ya no están en G2Bulk'),
+        h('label', { class: 'chk' }, pauseM, ' Pausar los paquetes que ya no están en el proveedor'),
         h('label', { class: 'chk' }, pub, ' Publicar los nuevos (si no, quedan en borrador)'),
         msg, prev,
         h('div', { class: 'row' },
           h('button', { type: 'button', class: 'btn ghost', text: 'Cerrar', onclick: close }),
           h('button', { type: 'button', class: 'btn', text: 'Importar', onclick: function () {
-            if (!sel.value) { msg.textContent = 'Elige el juego de G2Bulk.'; return; }
+            if (!sel.value) { msg.textContent = 'Elige el juego del proveedor.'; return; }
             msg.textContent = 'Importando…';
             api('provider/import', { body: { game_id: game.id, game: sel.value, margin_pct: Number(margin.value), auto: auto.checked, reprice: reprice.checked, pause_missing: pauseM.checked, publish: pub.checked } }).then(function (r) {
               toast('Actualizados ' + r.updated + ' · nuevos ' + r.created + (r.paused ? ' · pausados ' + r.paused : '')); close(); reload();
@@ -526,16 +526,16 @@
   var DSTATUS = { queued: ['En cola', 'wait'], submitted: ['En proceso', 'wait'], completed: ['Entregado', 'ok'], failed: ['Falló', 'bad'], manual: ['Entrega manual', 'wait'] };
   var DERR = {
     modo_prueba: 'El proveedor está pausado (PROVIDER_LIVE=0 en Cloudflare). Bórrala para volver al modo real y reintenta.',
-    proveedor_sin_configurar: 'Falta G2BULK_API_KEY en Cloudflare.',
-    sin_oferta_del_proveedor: 'Este paquete o su juego no están conectados a G2Bulk (usa “Importar de G2Bulk” en Juegos).',
+    proveedor_sin_configurar: 'Falta conectar la llave del proveedor en Cloudflare.',
+    sin_oferta_del_proveedor: 'Este paquete o su juego no están conectados al proveedor (usa “Importar del proveedor” en Juegos).',
     costo_mayor_al_precio: 'El costo del proveedor es mayor que lo que pagó el cliente. No se compró.',
-    paquete_no_existe_en_proveedor: 'El nombre del paquete no existe en el catálogo de G2Bulk. Revisa “Nombre del paquete en G2Bulk”.',
+    paquete_no_existe_en_proveedor: 'El nombre del paquete no existe en el catálogo del proveedor. Revisa “Nombre del paquete en el proveedor”.',
     sin_stock: 'El proveedor no tiene stock ahora.',
-    INSUFFICIENT_BALANCE: 'No hay saldo en G2Bulk. Recarga tu cuenta y reintenta.', OUT_OF_STOCK: 'G2Bulk no tiene stock de ese paquete ahora.', INVALID_PLAYER: 'G2Bulk dice que el ID de jugador no es válido.', BAD_REQUEST: 'G2Bulk rechazó el pedido. Revisa ID, servidor y paquete.', NOT_FOUND: 'G2Bulk no encontró el paquete o el juego.',
+    INSUFFICIENT_BALANCE: 'No hay saldo en el proveedor. Recarga tu cuenta y reintenta.', OUT_OF_STOCK: 'el proveedor no tiene stock de ese paquete ahora.', INVALID_PLAYER: 'el proveedor dice que el ID de jugador no es válido.', BAD_REQUEST: 'el proveedor rechazó el pedido. Revisa ID, servidor y paquete.', NOT_FOUND: 'el proveedor no encontró el paquete o el juego.',
     moneda_proveedor_no_usd: 'El proveedor cotiza en una moneda que no es USD.',
     precio_proveedor_invalido: 'El proveedor devolvió un precio inválido.',
-    INVALID_TOKEN: 'La llave de G2Bulk no es válida.', PERMISSION_DENIED: 'El token no tiene permiso para comprar.',
-    OFFER_NOT_FOUND: 'La oferta ya no existe o no tiene stock.', RED: 'G2Bulk no respondió. Se reintenta solo.', SERVICE_UNAVAILABLE: 'G2Bulk no está disponible. Se reintenta solo.'
+    INVALID_TOKEN: 'La llave del proveedor no es válida.', PERMISSION_DENIED: 'El token no tiene permiso para comprar.',
+    OFFER_NOT_FOUND: 'La oferta ya no existe o no tiene stock.', RED: 'el proveedor no respondió. Se reintenta solo.', SERVICE_UNAVAILABLE: 'el proveedor no está disponible. Se reintenta solo.'
   };
   function viewDeliveries() {
     loading();
@@ -554,7 +554,7 @@
     [['attention', 'Por atender'], ['submitted', 'En proceso'], ['completed', 'Entregadas'], ['', 'Todas']].forEach(function (o) {
       fil.append(h('button', { type: 'button', 'data-s': o[0], text: o[1], onclick: function () { state.status = o[0]; load(); } }));
     });
-    show('Entregas', 'Recargas automáticas con G2Bulk. Aquí atiendes las que no salieron solas.', null, h('div', null, fil, list));
+    show('Entregas', 'Recargas automáticas con el proveedor. Aquí atiendes las que no salieron solas.', null, h('div', null, fil, list));
     load();
   }
   function deliveryCard(f, reload) {
@@ -739,19 +739,19 @@
 
   // ---------- Proveedor en el Resumen ----------
   function providerCard() {
-    var box = h('div', { class: 'card' }, h('h2', { text: 'Proveedor de recargas (G2Bulk)' }), h('p', { class: 'muted', text: 'Consultando…' }));
+    var box = h('div', { class: 'card' }, h('h2', { text: 'Proveedor de recargas ' }), h('p', { class: 'muted', text: 'Consultando…' }));
     api('provider').then(function (r) {
       var rows = [];
-      if (!r.configured) rows.push(h('p', { class: 'note', text: 'Sin conectar. Agrega G2BULK_API_KEY en Cloudflare para activar la entrega automática; mientras tanto todo se entrega a mano.' }));
+      if (!r.configured) rows.push(h('p', { class: 'note', text: 'Sin conectar. Conecta la llave del proveedor en Cloudflare para activar la entrega automática; mientras tanto todo se entrega a mano.' }));
       else {
         rows.push(h('p', null, 'Modo: ', h('b', { text: r.live ? 'REAL (gasta saldo)' : 'PRUEBA (no gasta saldo)' })));
         if (r.error) rows.push(h('p', { class: 'note', text: 'No pude leer el saldo (' + r.error + '). Revisa la llave.' }));
         else rows.push(h('p', null, 'Saldo disponible: ', h('b', { text: (r.balance == null ? '—' : r.balance) + ' ' + (r.currency || '') })));
-        if (r.low) rows.push(h('p', { class: 'note', text: 'Saldo bajo (menos de ' + r.min_balance + '). Recarga tu cuenta de G2Bulk para no dejar pedidos sin entregar.' }));
+        if (r.low) rows.push(h('p', { class: 'note', text: 'Saldo bajo (menos de ' + r.min_balance + '). Recarga tu cuenta del proveedor para no dejar pedidos sin entregar.' }));
         if (!r.live) rows.push(h('p', { class: 'muted small', text: 'Las compras reales están pausadas porque PROVIDER_LIVE vale 0 en Cloudflare. Borra esa variable para activarlas.' }));
       }
-      box.replaceChildren.apply(box, [h('h2', { text: 'Proveedor de recargas (G2Bulk)' })].concat(rows));
-    }).catch(function () { box.replaceChildren(h('h2', { text: 'Proveedor de recargas (G2Bulk)' }), h('p', { class: 'muted', text: 'No disponible ahora.' })); });
+      box.replaceChildren.apply(box, [h('h2', { text: 'Proveedor de recargas ' })].concat(rows));
+    }).catch(function () { box.replaceChildren(h('h2', { text: 'Proveedor de recargas ' }), h('p', { class: 'muted', text: 'No disponible ahora.' })); });
     return box;
   }
 
@@ -1272,7 +1272,7 @@
     openDialog(function (dlg, close) {
       var msg = h('p', { class: 'msg', role: 'status' });
       var box = h('div', { class: 'alist' });
-      var sel = h('select', { 'aria-label': 'Región en G2Bulk' }, h('option', { value: '', text: 'Cargando regiones…' }));
+      var sel = h('select', { 'aria-label': 'Región en el proveedor' }, h('option', { value: '', text: 'Cargando regiones…' }));
       var label = h('input', { maxlength: '40', placeholder: 'Ej: Brazil, Global, Indonesia', 'aria-label': 'Nombre de la región' });
       var margin = h('input', { type: 'number', min: '0', max: '500', step: '1', value: '25', 'aria-label': 'Margen en porcentaje' });
       var pub = h('input', { type: 'checkbox', checked: true });
@@ -1284,7 +1284,7 @@
         var list = [game].concat(games.filter(function (g) { return g.region_of === game.id; }));
         list.forEach(function (g) {
           box.append(h('div', { class: 'arow' },
-            h('div', { class: 'ainfo' }, h('b', { text: (g.region_label || (g.id === game.id ? 'Principal' : g.name))}), h('small', { text: g.name + ' · G2Bulk: ' + (g.provider_game || 'sin conectar') })),
+            h('div', { class: 'ainfo' }, h('b', { text: (g.region_label || (g.id === game.id ? 'Principal' : g.name))}), h('small', { text: g.name + ' · Proveedor: ' + (g.provider_game || 'sin conectar') })),
             h('div', { class: 'aact wrap2' }, badge(stLabel(g)),
               h('button', { class: 'btn sm', type: 'button', text: 'Precios', onclick: function () { close(); pricesEditor(g, reload); } }),
               g.id !== game.id ? h('button', { class: 'btn ghost sm', type: 'button', text: g.status === 'active' ? 'Ocultar' : 'Publicar', onclick: function () {
@@ -1294,7 +1294,7 @@
       }
       api('games').then(function (r) { games = r; draw(); }).catch(function (e) { msg.textContent = e.message; });
       api('provider/games').then(function (rows) {
-        sel.replaceChildren(h('option', { value: '', text: 'Elige la región de G2Bulk…' }));
+        sel.replaceChildren(h('option', { value: '', text: 'Elige la región del proveedor…' }));
         rows.forEach(function (g) { sel.append(h('option', { value: g.code, text: g.name + ' (' + g.code + ')' })); });
       }).catch(function (e) { msg.textContent = e.message; });
       sel.addEventListener('change', function () { if (!label.value && sel.value) { var t = sel.options[sel.selectedIndex].text.replace(/\s*\(.*\)\s*$/, ''); var nm = t.replace(new RegExp('^' + game.name.replace(/[^a-z0-9]/gi, '.?') + '\\s*', 'i'), '').trim(); label.value = nm || ''; } });
@@ -1306,7 +1306,7 @@
         } })),
         box,
         h('h3', { text: 'Añadir una región' }),
-        h('label', { text: 'Región en G2Bulk' }), sel,
+        h('label', { text: 'Región en el proveedor' }), sel,
         h('label', { text: 'Nombre que verá el cliente' }), label,
         h('label', { text: 'Margen sobre el costo (%)' }), margin,
         h('label', { class: 'chk' }, pub, ' Publicarla de una vez (si no, queda en borrador)'),
@@ -1314,7 +1314,7 @@
         h('div', { class: 'row' },
           h('button', { type: 'button', class: 'btn ghost', text: 'Cerrar', onclick: function () { close(); reload(); } }),
           h('button', { type: 'button', class: 'btn', text: 'Añadir región', onclick: function (ev) {
-            if (!sel.value) { msg.textContent = 'Elige la región de G2Bulk.'; return; }
+            if (!sel.value) { msg.textContent = 'Elige la región del proveedor.'; return; }
             if (!label.value.trim()) { msg.textContent = 'Escribe el nombre de la región.'; return; }
             ev.target.disabled = true; msg.textContent = 'Creando región y trayendo paquetes…';
             api('provider/region', { body: { parent_id: game.id, game: sel.value, label: label.value.trim(), margin_pct: Number(margin.value), publish: pub.checked, parent_label: mine.value.trim() || 'LATAM' } }).then(function (r) {
@@ -1324,11 +1324,11 @@
     });
   }
 
-  // ---------- Gift Cards: traer una marca de G2Bulk con sus denominaciones ----------
+  // ---------- Gift Cards: traer una marca del proveedor con sus denominaciones ----------
   function giftDialog(brand, reload) {
     openDialog(function (dlg, close) {
       var q = h('input', { type: 'search', placeholder: 'Buscar marca (Netflix, Steam, Google Play…)', 'aria-label': 'Buscar marca' });
-      var sel = h('select', { 'aria-label': 'Marca en G2Bulk', size: '6' }, h('option', { value: '', text: 'Cargando marcas…' }));
+      var sel = h('select', { 'aria-label': 'Marca en el proveedor', size: '6' }, h('option', { value: '', text: 'Cargando marcas…' }));
       var margin = h('input', { type: 'number', min: '0', max: '500', step: '0.5', value: '8', 'aria-label': 'Margen en porcentaje' });
       var pub = h('input', { type: 'checkbox' }), reprice = h('input', { type: 'checkbox' }), pauseM = h('input', { type: 'checkbox' });
       var msg = h('p', { class: 'msg', role: 'status' });
@@ -1352,12 +1352,12 @@
       }
       sel.addEventListener('change', look);
       dlg.append(h('h2', { text: brand ? 'Actualizar · ' + brand.name : 'Añadir marca de gift cards' }),
-        h('p', { class: 'muted', text: 'Trae las denominaciones y su costo desde G2Bulk. Las nuevas se crean con costo + margen. Los precios que ya editaste no cambian salvo que lo marques.' }),
+        h('p', { class: 'muted', text: 'Trae las denominaciones y su costo desde el proveedor. Las nuevas se crean con costo + margen. Los precios que ya editaste no cambian salvo que lo marques.' }),
         h('label', { text: 'Marca' }), q, sel,
         h('label', { text: 'Margen sobre el costo (%)' }), margin,
         h('label', { class: 'chk' }, pub, ' Publicar la marca y las denominaciones nuevas (si no, quedan en borrador)'),
         h('label', { class: 'chk' }, reprice, ' Recalcular también el precio de las que ya existen'),
-        h('label', { class: 'chk' }, pauseM, ' Pausar las que ya no están en G2Bulk'),
+        h('label', { class: 'chk' }, pauseM, ' Pausar las que ya no están en el proveedor'),
         msg, prev,
         h('div', { class: 'row' },
           h('button', { type: 'button', class: 'btn ghost', text: 'Cerrar', onclick: close }),
@@ -1447,18 +1447,18 @@
   }
 
   CFG.giftcards = {
-    name: 'games', title: 'Gift Cards', desc: 'Marcas de tarjetas de regalo. Cada denominación es un paquete con su precio.', canWrite: false, noNew: true, newTitle: 'Gift Card', editTitle: 'Editar marca', empty: 'Aún no hay marcas. Usa “Añadir marca de G2Bulk”.',
+    name: 'games', title: 'Gift Cards', desc: 'Marcas de tarjetas de regalo. Cada denominación es un paquete con su precio.', canWrite: false, noNew: true, newTitle: 'Gift Card', editTitle: 'Editar marca', empty: 'Aún no hay marcas. Usa “Añadir marca del proveedor”.',
     filter: function (r) { return r.kind === 'giftcard'; },
     values: CFG.games.values,
-    toolbar: function (ex, st, draw) { return has('catalog.write') ? h('div', { class: 'row', style: 'margin-bottom:10px' }, h('button', { class: 'btn sm', type: 'button', text: '+ Añadir marca de G2Bulk', onclick: function () { giftDialog(null, function () { manager(CFG.giftcards); }); } })) : null; },
+    toolbar: function (ex, st, draw) { return has('catalog.write') ? h('div', { class: 'row', style: 'margin-bottom:10px' }, h('button', { class: 'btn sm', type: 'button', text: '+ Añadir marca del proveedor', onclick: function () { giftDialog(null, function () { manager(CFG.giftcards); }); } })) : null; },
     actions: function (r, ex, reload) {
       if (!has('catalog.write')) return null;
       return h('div', { class: 'aact wrap2' },
         h('button', { class: 'btn sm', text: 'Editar precios', onclick: function () { pricesEditor(r, reload); } }),
         h('button', { class: 'btn ghost sm', text: r.icon_url ? 'Cambiar logo' : 'Poner logo', onclick: function () { pickLogo(r, reload); } }),
-        h('button', { class: 'btn ghost sm', text: 'Actualizar de G2Bulk', onclick: function () { giftDialog(r, reload); } }));
+        h('button', { class: 'btn ghost sm', text: 'Actualizar del proveedor', onclick: function () { giftDialog(r, reload); } }));
     },
-    item: function (r) { return { title: r.name, sub: '/' + r.slug + (r.icon_url ? ' · con logo' : ' · sin logo'), chips: [r.provider_game ? 'G2Bulk #' + r.provider_game : null], badge: r.status === 'active' ? ['Visible', 'ok'] : r.status === 'paused' ? ['Pausada', 'wait'] : ['Borrador', 'wait'] }; },
+    item: function (r) { return { title: r.name, sub: '/' + r.slug + (r.icon_url ? ' · con logo' : ' · sin logo'), chips: [r.provider_game ? 'Proveedor #' + r.provider_game : null], badge: r.status === 'active' ? ['Visible', 'ok'] : r.status === 'paused' ? ['Pausada', 'wait'] : ['Borrador', 'wait'] }; },
     fields: function (row) {
       return CFG.games.fields(row).filter(function (f) { return ['name', 'slug', 'icon_url', 'status', 'sort_order'].indexOf(f.k) >= 0; });
     }

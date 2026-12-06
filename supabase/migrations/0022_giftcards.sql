@@ -1,6 +1,6 @@
--- NEXORA · 0022 · Gift Cards (G2Bulk) y modo mantenimiento
+-- NEXORA · 0022 · Gift Cards  y modo mantenimiento
 -- Las gift cards reutilizan juegos/paquetes/pedidos/pagos: una "marca" es un juego con kind = 'giftcard'
--- y cada denominación es un paquete cuyo external_sku es el id del producto en G2Bulk.
+-- y cada denominación es un paquete cuyo external_sku es el id del producto en el proveedor.
 -- Los códigos comprados se guardan en fulfillments.delivery_items (solo accesible con la clave de servicio).
 -- Se puede ejecutar más de una vez.
 
