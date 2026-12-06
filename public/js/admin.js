@@ -256,7 +256,7 @@
           { k: 'name', label: 'Nombre del paquete', max: 80, hint: 'Ej: 100 Diamantes' },
           { k: 'price_usd', label: 'Precio en Venezuela (USD)', type: 'number', step: '0.01', hint: 'Los demás países se fijan con el botón “Precios por país”.' },
           { k: 'old_price_usd', label: 'Precio anterior en Venezuela (USD, opcional)', type: 'number', step: '0.01', hint: 'Si lo pones y es mayor que el precio actual, la tienda muestra el % de descuento real en ese juego. Déjalo vacío para quitarlo.' },
-          { k: 'max_qty', label: 'Cantidad máxima por pedido', type: 'number', step: '1', def: 1, hint: '1 = el cliente solo puede pedir uno. Para pases semanales pon 5: el cliente podrá agregar de 1 a 5 y se le cobra y entrega cada uno.' },
+          { k: 'max_qty', label: 'Cantidad máxima por pedido', type: 'number', step: '1', def: 1, hint: '1 = el cliente solo puede pedir uno. Solo el Pase Semanal de Mobile Legends lleva 3: el cliente puede agregar de 1 a 3, paga todo junto y la entrega se hace de uno en uno. No lo subas en paquetes que el proveedor limita por cuenta.' },
           { k: 'cost', label: 'Costo (lo que te cuesta)', type: 'number', step: '0.01', def: 0 },
           { k: 'cost_currency', label: 'Moneda del costo', type: 'select', opts: [['USD', 'USD'], ['VES', 'Bs (VES)'], ['USDT', 'USDT']], def: 'USD' },
           { k: 'delivery_type', label: 'Entrega', type: 'select', opts: [['manual', 'Manual (tú la haces)'], ['code', 'Códigos'], ['api', 'API del proveedor']], def: 'manual' },

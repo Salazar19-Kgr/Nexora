@@ -1,7 +1,7 @@
 :root{--bg:#050907;--card:#0b120e;--card2:#101a14;--line:#173b25;--line2:#1d2c23;--acc:#16D94A;--hi:#5cff7a;--tx:#F4F7F5;--tx2:#9db0a4;--err:#ff7a7a;--font:"Exo 2",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;color-scheme:dark}
 *{box-sizing:border-box;margin:0}
-html{scroll-behavior:smooth}
-body{min-height:100vh;color:var(--tx);font:16px/1.5 var(--font);background:radial-gradient(900px 500px at 85% -10%,rgba(22,217,74,.16),transparent 60%),radial-gradient(700px 500px at -10% 40%,rgba(22,217,74,.08),transparent 60%),var(--bg);padding-bottom:84px}
+html{scroll-behavior:smooth;overscroll-behavior:none;background:#050907}
+body{overscroll-behavior-y:none;min-height:100vh;color:var(--tx);font:16px/1.5 var(--font);background:radial-gradient(900px 500px at 85% -10%,rgba(22,217,74,.16),transparent 60%),radial-gradient(700px 500px at -10% 40%,rgba(22,217,74,.08),transparent 60%),var(--bg);padding-bottom:84px}
 a{color:inherit;text-decoration:none}
 button,input,select{font:inherit;color:inherit}
 img{max-width:100%}

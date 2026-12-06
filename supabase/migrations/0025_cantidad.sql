@@ -7,8 +7,8 @@ alter table fulfillments add column if not exists units_done int not null defaul
 alter table fulfillments add column if not exists units_cost numeric(12,4) not null default 0;
 alter table fulfillments add column if not exists units_refs jsonb not null default '[]'::jsonb;
 
--- Pases semanales: hasta 5 juntos (se puede cambiar por paquete desde el admin).
-update products set max_qty = 5 where max_qty = 1 and (name ilike '%semanal%' or name ilike '%weekly%');
+-- Solo el Pase Semanal de Mobile Legends permite varios (hasta 3 juntos). El resto de paquetes queda en 1; se cambia por paquete desde el admin.
+update products p set max_qty = 3 from games g where g.id = p.game_id and g.name ilike 'Mobile Legends%' and (p.name ilike 'Pase Semanal%' or p.name ilike 'Weekly Diamond Pass%');
 
 drop function if exists create_order(uuid, uuid, jsonb, text, boolean);
 create or replace function create_order(p_user uuid, p_product uuid, p_player jsonb, p_coupon text default null, p_use_coins boolean default false, p_qty int default 1)
