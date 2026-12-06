@@ -477,19 +477,22 @@ async function paymentMethods(env, request) {
   return json(await sb(env, `payment_methods?active=eq.true&country=eq.${zoneOf(country)}&select=id,name,kind,currency,instructions,min_usd&order=sort_order.asc,name.asc`, { service: true }));
 }
 
-async function myOrder(env, request, id) {
+let lastPoke = 0;
+async function myOrder(env, request, id, ectx) {
   const user = await needUser(env, request);
   id = uuidOrFail(id);
   const rows = await sb(env,
     `orders?id=eq.${id}&user_id=eq.${user.id}&select=${encodeURIComponent("id,status,quantity,amount_usd,discount_usd,rate_applied,country,player_details,created_at,products(name,games(name,slug,icon_url,category,kind))")}`,
     { service: true });
   if (!rows.length) throw bad("Pedido no encontrado.", 404);
-  let items = null;
-  if (rows[0].status === "completed" && rows[0].products && rows[0].products.games && rows[0].products.games.kind === "giftcard") {
-    const fr = await sb(env, `fulfillments?order_id=eq.${id}&select=delivery_items`, { service: true });
-    items = fr[0] && Array.isArray(fr[0].delivery_items) ? fr[0].delivery_items : null;
-  }
-  const proofs = await sb(env, `payment_proofs?order_id=eq.${id}&select=status,reject_reason,created_at,payment_methods(name)&order=created_at.desc&limit=1`, { service: true });
+  // Mientras el pedido se está entregando, cada consulta del cliente empuja la entrega (sin esperar al reloj de 1 minuto).
+  if ((rows[0].status === "paid" || rows[0].status === "delivering") && Date.now() - lastPoke > 1500) { lastPoke = Date.now(); kick(ectx, env); }
+  const wantItems = rows[0].status === "completed" && rows[0].products && rows[0].products.games && rows[0].products.games.kind === "giftcard";
+  const [fr, proofs] = await Promise.all([
+    wantItems ? sb(env, `fulfillments?order_id=eq.${id}&select=delivery_items`, { service: true }) : Promise.resolve(null),
+    sb(env, `payment_proofs?order_id=eq.${id}&select=status,reject_reason,created_at,payment_methods(name)&order=created_at.desc&limit=1`, { service: true }),
+  ]);
+  const items = fr && fr[0] && Array.isArray(fr[0].delivery_items) ? fr[0].delivery_items : null;
   return json({ ...rows[0], proof: proofs[0] || null, delivery_items: items });
 }
 
@@ -1620,14 +1623,20 @@ async function providerGames(env, ctx) {
   return json(rows.map((g) => ({ code: String(g.code || "").slice(0, 40), name: String(g.name || g.title || g.code || "").slice(0, 80) })).filter((g) => /^[A-Za-z0-9_-]{1,40}$/.test(g.code)));
 }
 
-async function g2Catalogue(env, code) {
+// El catálogo del proveedor casi no cambia: se guarda 5 minutos en memoria para no pedirlo en cada recarga (ahorra un viaje a G2Bulk).
+const CAT_CACHE = new Map();
+async function g2Catalogue(env, code, fresh = false) {
+  const hit = CAT_CACHE.get(code);
+  if (!fresh && hit && Date.now() - hit.t < 300000) return hit.v;
   const r = await gd(env, `/v1/games/${encodeURIComponent(code)}/catalogue`, null, "GET", { auth: false });
-  return (Array.isArray(r.catalogues) ? r.catalogues : [])
+  const v = (Array.isArray(r.catalogues) ? r.catalogues : [])
     .map((c) => ({ name: String(c.name || "").trim().slice(0, 80), amount: Number(c.amount) }))
     .filter((c) => c.name && Number.isFinite(c.amount) && c.amount > 0);
+  if (v.length) { CAT_CACHE.set(code, { t: Date.now(), v }); if (CAT_CACHE.size > 60) CAT_CACHE.delete(CAT_CACHE.keys().next().value); }
+  return v;
 }
 async function g2CatalogueAdmin(env, code) {
-  try { return await g2Catalogue(env, code); } catch (e) { throw bad(`G2Bulk respondió: ${e.code || "error"}`, 502); }
+  try { return await g2Catalogue(env, code, true); } catch (e) { throw bad(`G2Bulk respondió: ${e.code || "error"}`, 502); }
 }
 
 // Vista previa del catálogo de un juego (costos de G2Bulk).
@@ -1894,6 +1903,9 @@ async function checkPlayer(env, request) {
   } catch (e) { return json({ status: "unavailable" }); }
 }
 
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+// Tras enviar la compra, se consulta al proveedor cada ~1 s durante unos segundos en vez de esperar al siguiente ciclo: el cliente la recibe casi al instante.
+const fastPollMs = (env) => { const n = Number(env.FAST_POLL_MS); return Number.isFinite(n) && n >= 0 ? Math.min(n, 25000) : 20000; };
 const GD_OK = ["COMPLETED"];
 const GD_FAIL = ["FAILED", "CANCELLED", "CANCELED", "REFUNDED"];
 const RETRY_SECS = [60, 120, 300, 900, 1800];
@@ -1928,8 +1940,9 @@ async function stepFulfillment(env, f) {
       const r = await gd(env, `/v1/games/orders/${encodeURIComponent(f.provider_order_id)}`, null, "GET");
       st = r.order || {};
     } else {
-      const cat = await g2Catalogue(env, game);
-      const q = cat.find((c) => c.name.toLowerCase() === sku.toLowerCase());
+      let cat = await g2Catalogue(env, game);
+      let q = cat.find((c) => c.name.toLowerCase() === sku.toLowerCase());
+      if (!q) { cat = await g2Catalogue(env, game, true); q = cat.find((c) => c.name.toLowerCase() === sku.toLowerCase()); } // por si el caché quedó viejo
       if (!q) return fset(env, f.id, "manual", { error: "paquete_no_existe_en_proveedor" });
       if (q.amount * total > Number(o.amount_usd)) return fset(env, f.id, "manual", { error: "costo_mayor_al_precio", cost: q.amount * total, cur: "USD" });
       const pd = o.player_details || {};
@@ -1939,10 +1952,24 @@ async function stepFulfillment(env, f) {
       const idem = unitNo === 1 ? f.id : f.id.slice(0, 34) + String(unitNo).padStart(2, "0");
       const r = await gd(env, `/v1/games/${encodeURIComponent(game)}/order`, req, "POST", { idem }); // un reintento nunca compra dos veces
       st = r.order || {};
-      await fset(env, f.id, "submitted", { order: st.order_id != null ? String(st.order_id) : null, pstatus: st.status || "PENDING", cost: Number.isFinite(Number(st.price)) && Number(st.price) > 0 ? Number(st.price) : null, cur: "USD" });
+      const saved = fset(env, f.id, "submitted", { order: st.order_id != null ? String(st.order_id) : null, pstatus: st.status || "PENDING", cost: Number.isFinite(Number(st.price)) && Number(st.price) > 0 ? Number(st.price) : null, cur: "USD" });
+      // Si el proveedor ya respondió COMPLETED no se espera nada; si no, el guardado corre mientras se hace la primera espera.
+      if (!GD_OK.includes(String(st.status || "").toUpperCase())) { await Promise.all([saved, sleep(Math.min(700, fastPollMs(env)))]); } else await saved;
     }
-    const s = String(st.status || "").toUpperCase();
-    const pid = st.order_id != null ? String(st.order_id) : f.provider_order_id || null;
+    let pid = st.order_id != null ? String(st.order_id) : f.provider_order_id || null;
+    let s = String(st.status || "").toUpperCase();
+    // Espera corta y rápida a que el proveedor termine (casi siempre tarda 1-5 s).
+    if (pid && !GD_OK.includes(s) && !GD_FAIL.includes(s) && fastPollMs(env) > 0) {
+      const until = Date.now() + fastPollMs(env);
+      for (let n = 0; Date.now() < until; n++) {
+        try {
+          const r2 = await gd(env, `/v1/games/orders/${encodeURIComponent(pid)}`, null, "GET");
+          st = r2.order || st; s = String(st.status || "").toUpperCase();
+          if (GD_OK.includes(s) || GD_FAIL.includes(s)) break;
+        } catch (e) { break; }
+        await sleep(n < 4 ? 800 : 1500);
+      }
+    }
     if (GD_OK.includes(s)) {
       if (unitNo >= total) {
         const sum = total > 1 ? Number(f.units_cost || 0) + Number(f.cost || (Number(st.price) > 0 ? Number(st.price) : 0)) : null;
@@ -1952,11 +1979,11 @@ async function stepFulfillment(env, f) {
       return;
     }
     if (GD_FAIL.includes(s)) return fset(env, f.id, "failed", { order: pid, pstatus: s, error: `${total > 1 ? `unidad ${unitNo}/${total}: ` : ""}${String(st.message || st.remark || s)}`.slice(0, 200) });
-    return fset(env, f.id, "submitted", { order: pid, pstatus: s || "PENDING", retry: 30 });
+    return fset(env, f.id, "submitted", { order: pid, pstatus: s || "PENDING", retry: 3 });
   } catch (e) {
     const code = e instanceof GdError ? e.code : "ERROR";
     const retryable = e instanceof GdError ? e.retry : true;
-    if (f.provider_order_id) return fset(env, f.id, "submitted", { error: code, retry: 60 }); // ya comprado: solo se sigue consultando
+    if (f.provider_order_id) return fset(env, f.id, "submitted", { error: code, retry: 10 }); // ya comprado: solo se sigue consultando
     if (!retryable || f.attempts + 1 >= RETRY_SECS.length) return fset(env, f.id, "failed", { error: code });
     return fset(env, f.id, "queued", { error: code, retry: RETRY_SECS[Math.min(f.attempts, RETRY_SECS.length - 1)] });
   }
@@ -1985,43 +2012,47 @@ async function stepGiftcard(env, f, o, prod) {
       const items = giftItems(od);
       const st = String(od.status || "").toUpperCase();
       if (items.length && (!st || GD_OK.includes(st))) return fset(env, f.id, "completed", { order: pid, pstatus: st || "COMPLETED", cost: Number.isFinite(cost) ? cost : null, cur: "USD", items });
-      await fset(env, f.id, "submitted", { order: pid, pstatus: st || "PENDING", cost: Number.isFinite(cost) ? cost : null, cur: "USD", retry: 10 });
+      await fset(env, f.id, "submitted", { order: pid, pstatus: st || "PENDING", cost: Number.isFinite(cost) ? cost : null, cur: "USD", retry: 3 });
     }
-    const d = await gd(env, `/v1/orders/${encodeURIComponent(pid)}/delivery`, null, "GET", { expect: [202, 410] });
-    if (d.__status === 410) return fset(env, f.id, "failed", { order: pid, pstatus: "FAILED", error: "entrega_fallida_en_proveedor" });
-    const items = giftItems(d);
-    if (d.__status === 200 && items.length) return fset(env, f.id, "completed", { order: pid, pstatus: "COMPLETED", items });
-    return fset(env, f.id, "submitted", { order: pid, pstatus: "PENDING", retry: 10 });
+    const until = Date.now() + fastPollMs(env);
+    for (let n = 0; ; n++) {
+      const d = await gd(env, `/v1/orders/${encodeURIComponent(pid)}/delivery`, null, "GET", { expect: [202, 410] });
+      if (d.__status === 410) return fset(env, f.id, "failed", { order: pid, pstatus: "FAILED", error: "entrega_fallida_en_proveedor" });
+      const items = giftItems(d);
+      if (d.__status === 200 && items.length) return fset(env, f.id, "completed", { order: pid, pstatus: "COMPLETED", items });
+      if (Date.now() >= until) break;
+      await sleep(n < 4 ? 800 : 1500);
+    }
+    return fset(env, f.id, "submitted", { order: pid, pstatus: "PENDING", retry: 3 });
   } catch (e) {
     const code = e instanceof GdError ? e.code : "ERROR";
     const retryable = e instanceof GdError ? e.retry : true;
-    if (f.provider_order_id) return fset(env, f.id, "submitted", { error: code, retry: 30 });
+    if (f.provider_order_id) return fset(env, f.id, "submitted", { error: code, retry: 10 });
     if (!retryable || f.attempts + 1 >= RETRY_SECS.length) return fset(env, f.id, "failed", { error: code });
     return fset(env, f.id, "queued", { error: code, retry: RETRY_SECS[Math.min(f.attempts, RETRY_SECS.length - 1)] });
   }
 }
 
-let delivering = false;
+// Cada entrega se procesa por separado y a la vez (antes una lenta frenaba a las demás y un "candado" global dejaba pedidos esperando al siguiente minuto).
+const inflight = new Set();
 async function processFulfillments(env) {
-  if (delivering) return { skipped: true };
-  delivering = true;
-  try {
-    await rpc(env, "claim_deliveries", { p_limit: 10 });
-    const rows = await sb(env, `fulfillments?status=in.(queued,submitted)&next_try_at=lte.${encodeURIComponent(new Date().toISOString())}&order=created_at.asc&limit=10&select=*`, { service: true });
-    for (const f of rows) {
-      try {
-        let cur = f;
-        // Pedidos de varias unidades: al terminar una se compra la siguiente enseguida (sin esperar al siguiente minuto).
-        for (let i = 0; i < 10; i++) {
-          await stepFulfillment(env, cur);
-          const nx = await sb(env, `fulfillments?id=eq.${cur.id}&select=*`, { service: true });
-          if (!nx[0] || nx[0].status !== "queued" || nx[0].units_done === cur.units_done) break;
-          cur = nx[0];
-        }
-      } catch (e) { /* se reintenta en el próximo ciclo */ }
-    }
-    return { processed: rows.length };
-  } finally { delivering = false; }
+  await rpc(env, "claim_deliveries", { p_limit: 20 });
+  const rows = await sb(env, `fulfillments?status=in.(queued,submitted)&next_try_at=lte.${encodeURIComponent(new Date().toISOString())}&order=created_at.asc&limit=20&select=*`, { service: true });
+  const todo = rows.filter((f) => !inflight.has(f.id));
+  await Promise.all(todo.map(async (f) => {
+    inflight.add(f.id);
+    try {
+      let cur = f;
+      // Pedidos de varias unidades: al terminar una se compra la siguiente enseguida (sin esperar al siguiente minuto).
+      for (let i = 0; i < 10; i++) {
+        await stepFulfillment(env, cur);
+        const nx = await sb(env, `fulfillments?id=eq.${cur.id}&select=*`, { service: true });
+        if (!nx[0] || nx[0].status !== "queued" || nx[0].units_done === cur.units_done) break;
+        cur = nx[0];
+      }
+    } catch (e) { /* se reintenta en el próximo ciclo */ } finally { inflight.delete(f.id); }
+  }));
+  return { processed: todo.length };
 }
 
 async function deliveriesList(env, ctx, url) {
@@ -2093,7 +2124,7 @@ export default {
       if (p === "/api/check-id" && m === "POST") return await checkPlayer(env, request);
       if (p === "/api/bot/payments" && m === "POST") { const r = await botPayment(env, request); if (r.ok) kick(ectx, env); return r; }
       const op = p.match(/^\/api\/orders\/([0-9a-f-]{36})(\/proof)?$/i);
-      if (op && !op[2] && m === "GET") return await myOrder(env, request, op[1]);
+      if (op && !op[2] && m === "GET") return await myOrder(env, request, op[1], ectx);
       if (op && op[2] && m === "POST") { const r = await submitProof(env, request, op[1]); if (r.ok) tell(ectx, env, "💸 NEXORA: nuevo comprobante de pago por revisar.\n" + url.origin + "/admin#comprobantes"); return r; }
       const pb = p.match(/^\/api\/orders\/([0-9a-f-]{36})\/pay-balance$/i);
       if (pb && m === "POST") { const r = await payBalance(env, request, pb[1]); if (r.ok) kick(ectx, env); return r; }
