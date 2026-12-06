@@ -44,7 +44,11 @@
     var lim = Number(list.dataset.limit) || 10;
     sb.from('orders').select('id,amount_usd,status,quantity,created_at,products(name,games(name,slug,category,icon_url))')
       .order('created_at', { ascending: false }).limit(lim).then(function (r) {
+        if (r.error && list.children.length) { setTimeout(function () { loadOrders(sb, list); }, 4000); return; }
         list.replaceChildren();
+        if (!r.error && r.data.some(function (x) { return x.status === 'paid' || x.status === 'delivering' || x.status === 'awaiting_review'; })) {
+          clearTimeout(list._t); list._t = setTimeout(function () { if (!document.hidden) loadOrders(sb, list); else document.addEventListener('visibilitychange', function f() { document.removeEventListener('visibilitychange', f); loadOrders(sb, list); }); }, 3000);
+        }
         if (r.error) { var e = document.createElement('p'); e.className = 'muted'; e.textContent = 'No se pudieron cargar tus pedidos.'; list.append(e); return; }
         var c = $('#ocount'); if (c) c.textContent = String(r.data.length);
         if (!r.data.length) { var p = document.createElement('p'); p.className = 'muted'; p.textContent = 'Aún no tienes pedidos. ¡Haz tu primera recarga!'; list.append(p); return; }

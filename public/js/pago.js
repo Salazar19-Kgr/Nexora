@@ -27,8 +27,11 @@
 
   function load(first) {
     NXApi('/api/orders/' + oid, null, token).then(function (d) {
-      order = d; drawSummary(); route(first);
-    }).catch(function (e) { $('#sum').textContent = e.status === 404 ? 'No encontramos este pedido.' : e.message; });
+      var prev = order && order.status; order = d; drawSummary(); route(first, prev);
+    }).catch(function (e) {
+      if (order && e.status !== 404) { clearTimeout(timer); timer = setTimeout(function () { load(false); }, 2500); return; }
+      $('#sum').textContent = e.status === 404 ? 'No encontramos este pedido.' : e.message;
+    });
   }
 
   function drawSummary() {
@@ -62,7 +65,7 @@
     return ol;
   }
 
-  function route(first) {
+  function route(first, prev) {
     var st = order.status;
     clearTimeout(timer);
     ['#s-methods', '#s-pay', '#s-proof', '#s-status'].forEach(function (x) { show(x, false); });
@@ -76,7 +79,7 @@
     }
     say('');
     if (st === 'awaiting_review') { status('clock', 'wait', 'Verificando tu pago', 'Recibimos tu comprobante. En cuanto confirmemos el pago, tu recarga se libera sola. Puedes cerrar esta página.', steps(1)); poll(); }
-    else if (st === 'paid' || st === 'delivering') { status('check', 'ok', 'Pago confirmado', 'Estamos entregando tu recarga. Te avisaremos aquí mismo.', steps(2)); poll(); }
+    else if (st === 'paid' || st === 'delivering') { status('check', 'ok work', 'Pago confirmado', 'Estamos entregando tu recarga. Esta pantalla se actualiza sola.', steps(2)); poll(); }
     else if (st === 'completed' && order.delivery_items && order.delivery_items.length) {
       var wrap = document.createElement('div'), box = document.createElement('div'); box.className = 'gcodes';
       order.delivery_items.forEach(function (code) {
@@ -89,12 +92,13 @@
       wrap.append(box, link('/giftcards', 'Comprar otra gift card'));
       status('check', 'ok', '¡Tu gift card está lista!', 'Este es tu código. Guárdalo y no lo compartas: quien lo tenga puede canjearlo. También lo encuentras en Pedidos.', wrap);
     }
-    else if (st === 'completed') status('check', 'ok', '¡Recarga entregada!', 'Disfruta tus diamantes. Gracias por elegir NEXORA.', link('/juegos', 'Recargar otro juego'));
+    else if (st === 'completed') { var dw = document.createElement('div'); dw.append(steps(4), link('/juegos', 'Recargar otro juego')); status('check', 'ok' + (prev && prev !== 'completed' ? ' celebrate' : ''), '¡Recarga entregada!', 'Disfruta tus diamantes. Gracias por elegir NEXORA.', dw); }
     else if (st === 'refunded') status('back', 'bad', 'Pedido reembolsado', 'Este pedido fue reembolsado. Si tienes dudas escríbenos a soporte.', link('/ajustes#soporte', 'Ir a soporte'));
     else if (st === 'disputed') status('clock', 'wait', 'Pedido en revisión', 'Estamos revisando este pedido con prioridad. Escríbenos si necesitas ayuda.', link('/ajustes#soporte', 'Ir a soporte'));
     else status('back', 'bad', 'Pedido cancelado', 'Este pedido fue rechazado o cancelado.', link('/juegos', 'Hacer otro pedido'));
   }
   function poll() { var fast = order && (order.status === 'paid' || order.status === 'delivering'); timer = setTimeout(function () { load(false); }, fast ? 1200 : 3000); }
+  ['online','pageshow','focus'].forEach(function (ev) { addEventListener(ev, function () { if (order && order.status !== 'pending' && order.status !== 'completed') { clearTimeout(timer); load(false); } }); });
   document.addEventListener('visibilitychange', function () { if (!document.hidden && order && order.status !== 'pending' && order.status !== 'completed') { clearTimeout(timer); load(false); } });
 
   function loadMethods() {
