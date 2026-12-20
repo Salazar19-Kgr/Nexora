@@ -11,7 +11,7 @@ const bad = (m, s = 400) => new HttpError(s, m);
 const json = (data, status = 200) =>
   new Response(JSON.stringify(data), {
     status,
-    headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" },
+    headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store", "x-content-type-options": "nosniff" },
   });
 
 function authHeaders(key) {
@@ -118,8 +118,12 @@ async function needUser(env, request) {
   return user;
 }
 
+const MAX_JSON = 256 * 1024;
 async function readBody(request) {
-  const b = await request.json().catch(() => null);
+  if (Number(request.headers.get("content-length") || 0) > MAX_JSON) throw bad("Datos demasiado grandes.", 413);
+  const txt = await request.text().catch(() => "");
+  if (txt.length > MAX_JSON) throw bad("Datos demasiado grandes.", 413);
+  let b = null; try { b = JSON.parse(txt); } catch (e) { b = null; }
   if (!b || typeof b !== "object" || Array.isArray(b)) throw bad("Datos inválidos.");
   return b;
 }
@@ -560,7 +564,7 @@ async function pushSubscribe(env, ctx, body) {
   const ep = String((body && body.endpoint) || "");
   if (!/^https:\/\/[^\s]{10,600}$/.test(ep)) throw bad("Suscripción no válida.");
   let host = ""; try { host = new URL(ep).hostname.toLowerCase(); } catch (e) {}
-  if (!/(^|\.)(googleapis\.com|push\.services\.mozilla\.com|notify\.windows\.com|push\.apple\.com)$/.test(host)) throw bad("Servicio de avisos no reconocido.");
+  if (!/^(fcm\.googleapis\.com|updates\.push\.services\.mozilla\.com|[a-z0-9-]+\.notify\.windows\.com|web\.push\.apple\.com|[a-z0-9-]+\.push\.apple\.com)$/.test(host)) throw bad("Servicio de avisos no reconocido.");
   await sb(env, "push_subs?on_conflict=endpoint", { method: "POST", service: true, headers: { prefer: "resolution=merge-duplicates,return=minimal" }, body: { user_id: ctx.user.id, endpoint: ep } });
   return json({ ok: true });
 }
@@ -723,10 +727,12 @@ async function login(env, request) {
   return json({ access_token: s.access_token, refresh_token: s.refresh_token });
 }
 
+const RESERVED_NAMES = /^(admin|administrador|administrator|owner|ceo|ssceo|root|system|sistema|staff|soporte|support|ayuda|help|moderador|moderator|nexora|nexora_?(admin|oficial|official|soporte|support|team|staff)|kryton|kryton_?team|oficial|official|null|undefined)$/i;
 async function usernameAvailable(env, url, request) {
   if (request) limit(`uname:${clientIp(request)}`, 30, 60000);
   const u = (url.searchParams.get("u") || "").trim();
   if (!/^[A-Za-z0-9_]{3,20}$/.test(u)) return json({ available: false });
+  if (RESERVED_NAMES.test(u)) return json({ available: false });
   const rows = await sb(env, `profiles?username=eq.${encodeURIComponent(u)}&select=id`, { service: true });
   return json({ available: rows.length === 0 });
 }
@@ -1068,6 +1074,7 @@ async function userAction(env, ctx, id, body) {
     const amount = Number(body.amount);
     if (!Number.isFinite(amount) || amount === 0 || Math.abs(amount) > 100000) throw bad("Escribe una cantidad válida (distinta de 0).");
     if (kind !== "balance" && !Number.isInteger(amount)) throw bad("Puntos y giros deben ser enteros.");
+    if (kind === "balance" && Math.abs(amount) > 50 && !ctx.perms.includes("*")) throw bad("Ajustes de saldo mayores a $50 solo los hace el propietario.", 403);
     const after = await rpc(env, "admin_adjust", { p_user: id, p_kind: kind, p_amount: amount });
     await audit(env, ctx.user.id, "user.adjust", "profiles", id,
       { balance_usd: target.balance_usd, points: target.points, spins: target.spins, coins: target.coins }, { ...after, ajuste: { kind, amount } });
@@ -1890,6 +1897,7 @@ async function regionAdd(env, ctx, body) {
 async function checkPlayer(env, request) {
   const user = await needUser(env, request);
   limit(`chk:${user.id}`, 12, 60000);
+  if (!(await dbHit(env, `chk:${user.id}`, 15, 60))) throw bad("Demasiados intentos. Espera un momento e inténtalo de nuevo.", 429);
   if (!gdConfigured(env)) return json({ status: "unavailable" });
   const b = await readBody(request);
   const pid = String(b.player_id || "").trim().slice(0, 64);
@@ -2164,7 +2172,8 @@ export default {
         if (e.pg.code === "23503") return json({ error: "Referencia no válida (juego o producto inexistente)." }, 400);
         if (e.pg.code === "23514") return json({ error: "El valor no es válido o el saldo quedaría en negativo." }, 400);
       }
-      return json({ error: "Servicio no disponible", code: String((e && e.message) || "error") }, 503);
+      const c = String((e && e.message) || "error"); // solo códigos cortos; nunca texto interno
+      return json({ error: "Servicio no disponible", code: /^[A-Za-z0-9_]{2,40}$/.test(c) ? c : "error" }, 503);
     }
   },
 };
