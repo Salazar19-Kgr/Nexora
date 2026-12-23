@@ -51,7 +51,7 @@
   function on(p) { return path === p ? ' class="on"' : ''; }
   var WA = 'https://wa.me/584245095002?text=Hola%20NEXORA';
 
-  var LOGOS = { general: '/img/logo-general.webp', navidad: '/img/logo-navidad.webp' };
+  var LOGOS = { general: '/img/logo-general.webp?v=58', navidad: '/img/logo-navidad.webp' };
   var header = '<header class="topbar nxhead"><div class="wrap bar">' +
     '<a class="brand" href="/" aria-label="NEXORA, recargas, juegos y entretenimiento"><img id="brandimg" class="brandimg" src="' + LOGOS[root.dataset.theme] + '" alt="NEXORA · Recargas · Juegos · Entretenimiento" width="400" height="116"></a>' +
     '<nav class="links" aria-label="Principal">' +
@@ -192,7 +192,7 @@
     btn.setAttribute('aria-label', 'Menú de cuenta');
     btn.setAttribute('aria-haspopup', 'menu');
     btn.setAttribute('tabindex', '0');
-    var pic = document.createElement('img'); pic.src = '/img/girl-avatar.webp'; pic.alt = ''; btn.textContent = ''; btn.appendChild(pic);
+    var pic = document.createElement('img'); pic.src = '/img/girl-avatar.webp?v=58'; pic.alt = ''; btn.textContent = ''; btn.appendChild(pic);
     var menu = document.createElement('div');
     menu.className = 'menu';
     menu.hidden = true;

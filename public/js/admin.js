@@ -1411,7 +1411,7 @@
       var f = {};
       function tx(key, label, max, area) { var i = h(area ? 'textarea' : 'input', area ? { rows: '3', maxlength: String(max) } : { maxlength: String(max) }); i.value = m[key] || ''; i.disabled = !canW; f[key] = i; return h('label', { text: label }, i); }
       function ur(key, label, ph) { var i = h('input', { type: 'url', placeholder: ph, maxlength: '300' }); i.value = S[key] || ''; i.disabled = !canW; f['s_' + key] = i; return h('label', { text: label }, i); }
-      var img = h('input', { placeholder: 'https://… o /img/mant-art.webp (vacío = imagen de NEXORA)', maxlength: '300' }); img.value = m.image || ''; img.disabled = !canW;
+      var img = h('input', { placeholder: 'https://… o /img/mant-art.webp?v=58 (vacío = imagen de NEXORA)', maxlength: '300' }); img.value = m.image || ''; img.disabled = !canW;
       var en = h('input', { type: 'checkbox' }); en.checked = !!sc.enabled; en.disabled = !canW;
       var st = h('input', { type: 'datetime-local' }); st.value = sc.start || ''; st.disabled = !canW;
       var ed = h('input', { type: 'datetime-local' }); ed.value = sc.end || ''; ed.disabled = !canW;

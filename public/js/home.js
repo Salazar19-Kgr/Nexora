@@ -12,10 +12,10 @@
   // ---- imágenes según el tema
   function art(theme) {
     var nav = theme === 'navidad';
-    $('#hart').src = nav ? '/img/hero-navidad.webp' : '/img/girl-art.webp';
+    $('#hart').src = nav ? '/img/hero-navidad.webp' : '/img/girl-art.webp?v=58';
     $('#hart').width = nav ? 531 : 811; $('#hart').height = nav ? 493 : 1000;
     $('#hcat').hidden = nav;
-    $('#part').src = nav ? '/img/promo-navidad.webp' : '/img/promo-general.webp';
+    $('#part').src = nav ? '/img/promo-navidad.webp' : '/img/promo-general.webp?v=58';
     $('#pgifts').hidden = !nav;
   }
 

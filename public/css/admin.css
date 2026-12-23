@@ -229,7 +229,7 @@ body.isadmin .aview{border:0;background:none;box-shadow:none;padding:0;backdrop-
 .themeopt{position:relative;display:flex;flex-direction:column;gap:8px;padding:12px;border-radius:18px;border:1.5px solid var(--line2);background:var(--card)}
 .themeopt.on{border-color:var(--acc);box-shadow:0 0 0 3px rgba(22,217,74,.14),0 0 24px rgba(22,217,74,.2)}
 .thumb{position:relative;height:120px;border-radius:14px;overflow:hidden;border:1px solid var(--line2);background:#050907 center/cover no-repeat}
-.thumb.t-general{background-image:linear-gradient(90deg,#050907 30%,transparent),url(/img/girl-banner.webp)}
+.thumb.t-general{background-image:linear-gradient(90deg,#050907 30%,transparent),url(/img/girl-banner.webp?v=58)}
 .thumb.t-navidad{background-image:linear-gradient(90deg,#050907 30%,transparent),url(/img/hero-navidad.webp)}
 .thumb .tl{position:absolute;left:12px;top:22px;width:46%;height:12px;border-radius:6px;background:#fff;opacity:.9}
 .thumb .tb{position:absolute;left:12px;top:46px;width:34%;height:12px;border-radius:6px;background:var(--acc);box-shadow:0 0 12px var(--acc)}
