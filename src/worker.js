@@ -2105,11 +2105,40 @@ async function dbHit(env, key, max, secs, inc = true) {
     try { limit(`fb:${key}`, max, secs * 1000); return true; } catch (_) { return false; }
   }
 }
+// Logos automáticos: a los juegos conectados que aún no tienen logo se les copia el del proveedor a nuestro propio almacenamiento
+// (la web nunca muestra ni enlaza el sitio del proveedor). Corre en el cron, 3 juegos por pasada.
+const ICON_TRIES = new Map();
+async function syncGameIcons(env) {
+  if (!gdConfigured(env) && !env.G2BULK_URL) return;
+  const rows = await sb(env, "games?kind=eq.game&icon_url=is.null&provider_game=not.is.null&select=id,provider_game&limit=12", { service: true });
+  const todo = rows.filter((r) => (ICON_TRIES.get(r.id) || 0) < 3).slice(0, 3);
+  if (!todo.length) return;
+  let list = [];
+  try { const r = await gd(env, "/v1/games", null, "GET", { auth: false }); list = Array.isArray(r.games) ? r.games : []; } catch (e) { return; }
+  const byCode = new Map(list.map((g) => [String(g.code), g.image_url]));
+  for (const g of todo) {
+    ICON_TRIES.set(g.id, (ICON_TRIES.get(g.id) || 0) + 1);
+    try {
+      const src = byCode.get(g.provider_game);
+      if (!src || !/^https:\/\//.test(src)) continue;
+      const res = await fetch(src, { headers: { accept: "image/*" } });
+      if (!res.ok) continue;
+      const bytes = new Uint8Array(await res.arrayBuffer());
+      if (bytes.length < 200 || bytes.length > 1.5 * 1024 * 1024) continue;
+      const t = imageType(bytes);
+      if (!t) continue;
+      const name = `${g.id}-${Date.now().toString(36)}.${t[1]}`;
+      await storageUpload(env, name, bytes, t[0], GAME_ART);
+      await sb(env, `games?id=eq.${g.id}&icon_url=is.null`, { method: "PATCH", service: true, body: { icon_url: `${env.SUPABASE_URL}/storage/v1/object/public/${GAME_ART}/${name}` } });
+    } catch (e) { /* se reintenta en la siguiente pasada */ }
+  }
+}
+
 const kick = (ectx, env) => { const p = processFulfillments(env).catch(() => {}); if (ectx && ectx.waitUntil) ectx.waitUntil(p); };
 const clientIp = (request) => request.headers.get("cf-connecting-ip") || "x";
 
 export default {
-  async scheduled(event, env, ectx) { kick(ectx, env); },
+  async scheduled(event, env, ectx) { kick(ectx, env); if (ectx && ectx.waitUntil) ectx.waitUntil(syncGameIcons(env).catch(() => {})); },
   async fetch(request, env, ectx) {
     const url = new URL(request.url);
     if (!url.pathname.startsWith("/api/")) {

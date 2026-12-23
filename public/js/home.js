@@ -103,7 +103,7 @@
 
   NXApi('/api/games').then(function (d) {
     var byRank = d.slice().sort(function (a, b) { return b.sold - a.sold || a.rank - b.rank; });
-    drawCats(byRank); drawBest(byRank);
+    drawCats(byRank); drawBest(byRank); var mq = byRank.slice(0, 24); if (window.NXMarquee) NXMarquee(mq); else addEventListener('load', function () { if (window.NXMarquee) NXMarquee(mq); });
   }).catch(function () {
     $('#cats').replaceChildren(el('div', 'empty', 'No se pudo cargar el catálogo. Intenta de nuevo en unos minutos.'));
     $('#best').replaceChildren();
