@@ -39,9 +39,9 @@
   };
   function ic(n) { return '<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-' + n + '"/></svg>'; }
   function sprite() {
-    var s = '<svg xmlns="http://www.w3.org/2000/svg" width="0" height="0" style="position:absolute" aria-hidden="true"><defs><linearGradient id="lg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#c9ffd6"/><stop offset=".5" stop-color="#16D94A"/><stop offset="1" stop-color="#0a8f2e"/></linearGradient></defs>';
+    var s = '<svg xmlns="http://www.w3.org/2000/svg" width="0" height="0" style="position:absolute" aria-hidden="true"><defs><linearGradient id="lg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#c9e7ff"/><stop offset=".5" stop-color="#1681d9"/><stop offset="1" stop-color="#0a538f"/></linearGradient></defs>';
     for (var k in P) s += '<symbol id="i-' + k + '" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">' + P[k] + '</g></symbol>';
-    s += '<symbol id="i-logo" viewBox="0 0 40 40"><polygon points="7,35 7,5 15,5 26,22 26,5 33,5 33,35 25,35 14,18 14,35" fill="#075c1f" transform="translate(2,2)"/><polygon points="7,35 7,5 15,5 26,22 26,5 33,5 33,35 25,35 14,18 14,35" fill="url(#lg)" stroke="#e9fff0" stroke-width=".7" stroke-linejoin="miter"/></symbol></svg>';
+    s += '<symbol id="i-logo" viewBox="0 0 40 40"><polygon points="7,35 7,5 15,5 26,22 26,5 33,5 33,35 25,35 14,18 14,35" fill="#003663" transform="translate(2,2)"/><polygon points="7,35 7,5 15,5 26,22 26,5 33,5 33,35 25,35 14,18 14,35" fill="url(#lg)" stroke="#e9f5ff" stroke-width=".7" stroke-linejoin="miter"/></symbol></svg>';
     return s;
   }
   function logo(cls) { return '<svg class="' + (cls || 'logo') + '" viewBox="0 0 40 40" aria-hidden="true"><use href="#i-logo"/></svg>'; }

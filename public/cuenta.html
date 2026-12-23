@@ -3,10 +3,10 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#050907">
+<meta name="theme-color" content="#07121a">
 <title>Mi cuenta · NEXORA</title>
 <link rel="icon" href="/img/nexora-emblem.svg" type="image/svg+xml">
-<link rel="stylesheet" href="/css/nexora.css?v=56">
+<link rel="stylesheet" href="/css/nexora.css?v=58">
 </head>
 <body>
 <main class="wrap acct">
@@ -21,9 +21,9 @@
       <button type="button" id="out"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-logout"/></svg>Cerrar sesión</button>
     </nav>
   </aside>
-  <section class="panel">
+  <section class="panel" data-tabs="resumen:Resumen,recompensas:Recompensas">
     <div class="ph"><div><h1>Mi perfil</h1><p>Tu espacio en NEXORA</p></div><span class="badge">Bienvenido de vuelta</span></div>
-    <div class="stats five">
+    <div class="stats five" data-sec="resumen">
       <button type="button" class="stat stat-btn" id="openbal" aria-haspopup="dialog"><b id="bal">$0.00</b><span><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-wallet"/></svg>Saldo <em>Recargar</em></span></button>
       <div class="stat"><b id="coins">0</b><span><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-coin"/></svg>NexoCoins</span></div>
       <div class="stat"><b id="ocount">0</b><span><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-list"/></svg>Pedidos</span></div>
@@ -65,8 +65,8 @@
     </div>
      </div>
     </div>
-    <h2 id="recompensas">Recompensas</h2>
-    <div class="rw">
+    <h2 id="recompensas" data-sec="recompensas" hidden>Recompensas</h2>
+    <div class="rw" data-sec="recompensas" hidden>
       <div class="card">
         <h2>Canjear código</h2>
         <p>¿Tienes un código de regalo? Escríbelo aquí.</p>
@@ -90,16 +90,17 @@
       </div>
     </div>
 
-    <div class="sec-h"><h2 id="pedidos">Tus últimos pedidos</h2><a class="more" href="/pedidos">Ver todos</a></div>
-    <div class="orders" id="orders" data-limit="3" aria-live="polite"><p class="muted">Cargando…</p></div>
+    <div class="sec-h" data-sec="resumen"><h2 id="pedidos">Tus últimos pedidos</h2><a class="more" href="/pedidos">Ver todos</a></div>
+    <div class="orders" data-sec="resumen" id="orders" data-limit="3" aria-live="polite"><p class="muted">Cargando…</p></div>
   </section>
 </main>
-<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
-<script src="/js/countries.js?v=56"></script>
-<script src="/js/chrome.js?v=56"></script>
-<script src="/js/art.js?v=56"></script>
-<script src="/js/account.js?v=56"></script>
-<script src="/js/rewards.js?v=56"></script>
-<script src="/js/saldo.js?v=56"></script>
+<script src="/js/supabase.js?v=58"></script>
+<script src="/js/countries.js?v=58"></script>
+<script src="/js/chrome.js?v=58"></script>
+<script src="/js/art.js?v=58"></script>
+<script src="/js/account.js?v=58"></script>
+<script src="/js/rewards.js?v=58"></script>
+<script src="/js/saldo.js?v=58"></script>
+<script src="/js/acctabs.js?v=58"></script>
 </body>
 </html>

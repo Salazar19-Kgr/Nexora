@@ -2098,9 +2098,12 @@ function limit(key, max, windowMs) {
   if (!h || h.t < now) { hits.set(key, { n: 1, t: now + windowMs }); return; }
   if (++h.n > max) throw bad("Demasiados intentos. Espera un momento e inténtalo de nuevo.", 429);
 }
-// Límite compartido entre todos los servidores (guardado en la base). Si la migración 0019 no está, no bloquea a nadie.
+// Límite compartido entre todos los servidores (guardado en la base). Si falla, cae al límite en memoria (nunca queda abierto).
 async function dbHit(env, key, max, secs, inc = true) {
-  try { return (await rpc(env, "rate_hit", { p_key: key, p_max: max, p_secs: secs, p_inc: inc })) !== false; } catch (e) { return true; }
+  try { return (await rpc(env, "rate_hit", { p_key: key, p_max: max, p_secs: secs, p_inc: inc })) !== false; } catch (e) {
+    // Si el limitador compartido falla, no se abre la puerta: se usa el límite en memoria de este servidor.
+    try { limit(`fb:${key}`, max, secs * 1000); return true; } catch (_) { return false; }
+  }
 }
 const kick = (ectx, env) => { const p = processFulfillments(env).catch(() => {}); if (ectx && ectx.waitUntil) ectx.waitUntil(p); };
 const clientIp = (request) => request.headers.get("cf-connecting-ip") || "x";

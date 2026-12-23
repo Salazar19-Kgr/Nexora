@@ -1,0 +1,10 @@
+{
+  "name": "nexora",
+  "private": true,
+  "version": "57.0.0",
+  "description": "Tienda de recargas NEXORA (Cloudflare Worker + Supabase). Sin dependencias de ejecución.",
+  "scripts": {
+    "check": "node --check src/worker.js",
+    "test": "node tests/security-smoke.mjs"
+  }
+}

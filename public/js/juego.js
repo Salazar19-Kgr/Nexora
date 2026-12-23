@@ -60,6 +60,13 @@
       $('#acct').hidden = true; $('#gnote').hidden = false; $('#s2t').textContent = 'Tu pedido'; $('#buy').textContent = 'Comprar gift card';
       var bk = document.querySelector('.back'); if (bk) { bk.href = '/giftcards'; bk.lastChild.textContent = 'Gift Cards'; }
     }
+    if (isGift) {
+      var gn = $('#gnote'); gn.replaceChildren();
+      var t1 = document.createElement('b'); t1.textContent = '¿Qué es esta tarjeta?';
+      var p1 = document.createElement('p'); p1.textContent = g.description || 'Tarjeta de regalo digital: recibes un código con saldo para canjear en la tienda oficial de la marca.';
+      var p2 = document.createElement('p'); p2.textContent = 'El monto del nombre (por ejemplo 15 USD) es el saldo que recibes en tu cuenta, no el precio de un plan. Cuando se confirme tu pago, el código aparece en tu pedido y lo copias con un toque. No necesitas escribir ningún ID.';
+      gn.append(t1, p1, p2);
+    }
     drawCountry(d);
     document.title = g.name + ' · NEXORA';
     $('#gname').textContent = g.name; $('#gcat').textContent = g.category || '';
