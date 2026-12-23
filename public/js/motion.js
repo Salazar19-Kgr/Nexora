@@ -3,6 +3,7 @@
   var reduce = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
   var path = location.pathname.replace(/\/+$/, '') || '/';
   if (/^\/(admin|ceo)/.test(path)) return;
+  document.documentElement.dataset.page = path.slice(1).replace('.html', '') || 'inicio';
 
   // 1) Entradas laterales (alternan izquierda/derecha) cuando el elemento aparece en pantalla.
   // Se comprueba la posición directamente: así ningún contenido puede quedarse invisible.
@@ -42,10 +43,14 @@
       var on = bar.querySelector('a.on'); if (!on) { ind.style.opacity = 0; return; }
       var b = bar.getBoundingClientRect(), r = on.getBoundingClientRect();
       if (first) ind.style.transition = 'none';
-      ind.style.opacity = 1; ind.style.width = r.width + 'px'; ind.style.transform = 'translateX(' + (r.left - b.left) + 'px)';
+      ind.style.setProperty('--c', getComputedStyle(on).getPropertyValue('--c')); ind.style.opacity = 1; ind.style.width = r.width + 'px'; ind.style.transform = 'translateX(' + (r.left - b.left) + 'px)';
       if (first) { void ind.offsetWidth; ind.style.transition = ''; }
     }
     place(true); window.addEventListener('resize', function () { place(true); });
+    var again = function () { place(true); };
+    window.addEventListener('load', again); window.addEventListener('pageshow', again);
+    if (document.fonts && document.fonts.ready) document.fonts.ready.then(again);
+    if ('ResizeObserver' in window) { var ro = new ResizeObserver(again); ro.observe(bar); Array.prototype.forEach.call(bar.querySelectorAll('a'), function (x) { ro.observe(x); }); }
     bar.addEventListener('click', function (e) {
       var a = e.target.closest('a'); if (!a || a.classList.contains('on')) return;
       var b = bar.getBoundingClientRect(), r = a.getBoundingClientRect();

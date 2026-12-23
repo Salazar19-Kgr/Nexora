@@ -200,7 +200,7 @@
     p.textContent = 'Hola, ' + name;
     menu.appendChild(p);
     btn.classList.add('has-av');
-    [['/cuenta', 'Mi perfil'], ['/pedidos', 'Mis pedidos'], ['/ajustes', 'Configuración'], ['/ajustes#soporte', 'Soporte']].forEach(function (l) {
+    [['/cuenta#resumen', 'Mi perfil'], ['/pedidos', 'Mis pedidos'], ['/ajustes', 'Configuración'], ['/ajustes#soporte', 'Soporte']].forEach(function (l) {
       var a = document.createElement('a'); a.href = l[0]; a.textContent = l[1]; menu.appendChild(a);
     });
     var out = document.createElement('button');

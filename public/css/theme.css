@@ -234,3 +234,59 @@ html,body{overscroll-behavior-y:none}
 .mqimg{display:block;width:34px;height:34px;border-radius:50%;overflow:hidden;flex:none;background:var(--card2)}
 .mqimg>*{width:100%!important;height:100%!important;object-fit:cover;display:block}
 @media (prefers-reduced-motion:reduce){.rv{opacity:1!important;transform:none!important}.mqin{animation:none!important}.tabind{transition:none}}
+
+/* ---------- v60 · Apartados separados ---------- */
+.aback{display:inline-flex;align-items:center;margin:0 0 12px;padding:8px 14px;border-radius:999px;border:1px solid var(--line);color:var(--tx2);font-weight:600;font-size:.85rem}
+@media(max-width:859px){
+  body[data-view=menu] .acct .panel{display:none}
+  body[data-view]:not([data-view=menu]) .acct .side{display:none}
+}
+@media(min-width:860px){.aback{display:none}}
+
+/* ---------- v60 · Combinación de colores: grafito y plata de base, un color por cada opción ---------- */
+:root:not([data-theme=navidad]){--bg:#0d0e11;--card:#16181d;--card2:#1e2128;--line:#32363f;--line2:#282c34;--tx:#f5f6f8;--tx2:#aab0bc;--c-blue:#4aa8ff;--c-orange:#ff8a3d;--c-green:#35d399;--c-teal:#22cbd6;--c-red:#ff6b5e;--c-silver:#cfd6e2;--btn1:#ffa04d;--btn2:#ff6a3d;--btnt:#1c0d04}
+:root:not([data-theme=navidad]) body{background:radial-gradient(700px 420px at 100% -8%,rgba(255,138,61,.10),transparent 62%),radial-gradient(600px 460px at -15% 55%,rgba(34,203,214,.08),transparent 62%),var(--bg)}
+:root:not([data-theme=navidad]) .nxhead{background:rgba(13,14,17,.96);border-bottom-color:var(--line);box-shadow:none}
+:root:not([data-theme=navidad]) :is(.nx-frame,.nx-card,.cat,.perks,.side,.panel,.card,.stat,.pkg,.prod,.mqi){background:linear-gradient(160deg,#1b1e25,#131519);border-color:var(--line);box-shadow:0 8px 24px -16px rgba(0,0,0,.9)}
+:root:not([data-theme=navidad]) .tabbar{background:rgba(16,17,21,.97);border-top-color:var(--line);box-shadow:none}
+:root:not([data-theme=navidad]) .side nav{background:rgba(12,13,16,.55)}
+/* barra inferior */
+:root:not([data-theme=navidad]) .tabbar a[href="/"]{--c:var(--c-blue)}
+:root:not([data-theme=navidad]) .tabbar a[href^="/juegos"]{--c:var(--c-orange)}
+:root:not([data-theme=navidad]) .tabbar a[href^="/giftcards"]{--c:var(--c-green)}
+:root:not([data-theme=navidad]) .tabbar a[href^="/pedidos"]{--c:var(--c-teal)}
+:root:not([data-theme=navidad]) #tabacct{--c:var(--c-red)}
+:root:not([data-theme=navidad]) .tabbar a .ic{color:var(--c)}
+:root:not([data-theme=navidad]) .tabbar a.on{color:var(--c)}
+:root:not([data-theme=navidad]) .tabbar a.on .ic{filter:drop-shadow(0 0 6px var(--c))}
+:root:not([data-theme=navidad]) .tabind{background:color-mix(in srgb,var(--c,#4aa8ff) 16%,transparent);border-color:color-mix(in srgb,var(--c,#4aa8ff) 55%,transparent);box-shadow:none}
+/* menú de la cuenta */
+:root:not([data-theme=navidad]) .side nav a[href^="/cuenta#resumen"]{--c:var(--c-blue)}
+:root:not([data-theme=navidad]) .side nav a[href="/cuenta#recompensas"]{--c:var(--c-orange)}
+:root:not([data-theme=navidad]) .side nav a[href="/pedidos"]{--c:var(--c-teal)}
+:root:not([data-theme=navidad]) .side nav a[href="/ajustes"]{--c:var(--c-silver)}
+:root:not([data-theme=navidad]) .side nav a[href="/ajustes#soporte"]{--c:var(--c-green)}
+:root:not([data-theme=navidad]) .side nav a .ic{color:var(--c);box-sizing:content-box;padding:8px;border-radius:12px;background:color-mix(in srgb,var(--c) 15%,transparent)}
+:root:not([data-theme=navidad]) .side nav a.on{color:var(--c);background:color-mix(in srgb,var(--c) 10%,transparent)}
+/* botones */
+:root:not([data-theme=navidad]) :is(.cta,.btn:not(.ghost),.atabs button.on){background:linear-gradient(135deg,var(--btn1),var(--btn2));color:var(--btnt);border-color:transparent;box-shadow:0 8px 20px -10px var(--btn2);text-shadow:none}
+:root:not([data-theme=navidad]) .btn.ghost{background:transparent;border-color:var(--line);color:var(--tx)}
+:root:not([data-theme=navidad]) .hslide .cta{--btn1:#63c1ff;--btn2:#3b8bff}
+:root:not([data-theme=navidad]) .promo2 .cta{--btn1:#ff8a7a;--btn2:#ff5a50}
+:root:not([data-theme=navidad]) .stat em{background:var(--c-green);color:#06200f}
+/* gift cards en verde, pedidos en turquesa */
+:root:not([data-theme=navidad])[data-page=giftcards]{--btn1:#5be3b0;--btn2:#22b981;--btnt:#05210f}
+:root:not([data-theme=navidad])[data-page=pedidos]{--btn1:#5fe0e8;--btn2:#18b4c4;--btnt:#04201f}
+/* portada: cada bloque con su color */
+:root:not([data-theme=navidad]) .perks>*:nth-child(1) .ic{color:var(--c-orange)}
+:root:not([data-theme=navidad]) .perks>*:nth-child(2) .ic{color:var(--c-green)}
+:root:not([data-theme=navidad]) .perks>*:nth-child(3) .ic{color:var(--c-teal)}
+:root:not([data-theme=navidad]) .perks>*:nth-child(4) .ic{color:var(--c-red)}
+:root:not([data-theme=navidad]) .cats>:nth-child(1),:root:not([data-theme=navidad]) .mqin>:nth-child(5n+1),:root:not([data-theme=navidad]) .stats>:nth-child(1){border-color:color-mix(in srgb,var(--c-blue) 55%,transparent)}
+:root:not([data-theme=navidad]) .cats>:nth-child(2),:root:not([data-theme=navidad]) .mqin>:nth-child(5n+2),:root:not([data-theme=navidad]) .stats>:nth-child(2){border-color:color-mix(in srgb,var(--c-orange) 55%,transparent)}
+:root:not([data-theme=navidad]) .cats>:nth-child(3),:root:not([data-theme=navidad]) .mqin>:nth-child(5n+3),:root:not([data-theme=navidad]) .stats>:nth-child(3){border-color:color-mix(in srgb,var(--c-green) 55%,transparent)}
+:root:not([data-theme=navidad]) .cats>:nth-child(4),:root:not([data-theme=navidad]) .mqin>:nth-child(5n+4),:root:not([data-theme=navidad]) .stats>:nth-child(4){border-color:color-mix(in srgb,var(--c-teal) 55%,transparent)}
+:root:not([data-theme=navidad]) .cats>:nth-child(5),:root:not([data-theme=navidad]) .mqin>:nth-child(5n+5),:root:not([data-theme=navidad]) .stats>:nth-child(5){border-color:color-mix(in srgb,var(--c-red) 55%,transparent)}
+:root:not([data-theme=navidad]) .stats>:nth-child(1) b{color:var(--c-blue)}:root:not([data-theme=navidad]) .stats>:nth-child(2) b{color:var(--c-orange)}:root:not([data-theme=navidad]) .stats>:nth-child(3) b{color:var(--c-green)}:root:not([data-theme=navidad]) .stats>:nth-child(4) b{color:var(--c-teal)}:root:not([data-theme=navidad]) .stats>:nth-child(5) b{color:var(--c-red)}
+.panel .ph .btn{white-space:nowrap;flex:none}
+.acct .panel .aback{width:fit-content;align-self:flex-start;justify-self:start}
