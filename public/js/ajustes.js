@@ -64,8 +64,9 @@
     });
   }
   var sw = $('#alertsw');
-  try { sw.checked = localStorage.getItem('nx_alert') !== '0'; } catch (e) { sw.checked = true; }
-  sw.addEventListener('change', function () { try { localStorage.setItem('nx_alert', sw.checked ? '1' : '0'); } catch (e) {} });
+  var on = true; try { on = localStorage.getItem('nx_alert') !== '0'; } catch (e) {}
+  sw.setAttribute('aria-checked', String(on));
+  sw.addEventListener('click', function () { on = !on; sw.setAttribute('aria-checked', String(on)); try { localStorage.setItem('nx_alert', on ? '1' : '0'); } catch (e) {} });
 
   drawIds();
   NXAvatar.paint(); mark();
