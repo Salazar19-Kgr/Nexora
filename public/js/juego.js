@@ -73,6 +73,9 @@
     $('#gname').textContent = g.name; $('#gcat').textContent = g.category || '';
     $('#glogo').replaceChildren(NXArt.logo(g, 'big'));
     $('#server_row').hidden = !(g.required_fields || []).includes('server');
+    var box = $('#server'), opts = g.servers || [];
+    if (opts.length && box.tagName !== 'SELECT') { var sl = document.createElement('select'); sl.id = 'server'; box.replaceWith(sl); box = sl; }
+    if (box.tagName === 'SELECT') { var prev = box.value; box.replaceChildren(new Option('Elige tu servidor', '')); opts.forEach(function (o) { box.add(new Option(o.label, o.value)); }); box.value = prev; }
     game = g; try { var saved = (JSON.parse(localStorage.getItem('nx_ids')) || {})[g.slug]; if (saved) { if (!$('#player_id').value) $('#player_id').value = saved.p || ''; if (!$('#server').value) $('#server').value = saved.s || ''; } } catch (e) {}
     var list = $('#plist'); list.replaceChildren(); sel = null;
     if (!d.country) { var e0 = document.createElement('div'); e0.className = 'empty'; e0.textContent = 'Elige tu país para ver los precios.'; list.append(e0); return; }

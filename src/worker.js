@@ -132,6 +132,31 @@ async function readBody(request) {
 // Ventas redondeadas hacia abajo a un escalón ("50+"), para no exponer cifras exactas ni inventar nada.
 const SOLD_BANDS = [10000, 5000, 1000, 500, 100, 50, 10];
 const soldBand = (n) => SOLD_BANDS.find((b) => n >= b) || 0;
+// Logos servidos desde nuestro dominio con caché larga (el nombre del archivo cambia si cambia la imagen).
+const iconPath = (env, u) => {
+  const pre = `${env.SUPABASE_URL}/storage/v1/object/public/game-art/`;
+  return u && u.startsWith(pre) ? "/api/icon/" + u.slice(pre.length) : u;
+};
+async function artFile(env, name) {
+  const r = await fetch(`${env.SUPABASE_URL}/storage/v1/object/public/game-art/${name}`, { cf: { cacheEverything: true, cacheTtlByStatus: { "200-299": 31536000, "300-599": 0 } } });
+  if (!r.ok) return new Response("", { status: 404, headers: { "cache-control": "no-store" } });
+  return new Response(r.body, { headers: { "content-type": r.headers.get("content-type") || "image/webp", "cache-control": "public, max-age=31536000, immutable", "x-content-type-options": "nosniff" } });
+}
+
+// Lista de servidores de un juego (si el proveedor la publica). Se guarda 1 hora.
+const SRV_CACHE = new Map();
+async function gameServers(env, gameId) {
+  const row = await sb(env, `games?id=eq.${gameId}&select=provider_game`, { service: true });
+  const code = row[0] && row[0].provider_game;
+  if (!code) return [];
+  const hit = SRV_CACHE.get(code);
+  if (hit && Date.now() - hit.t < 3600000) return hit.v;
+  const r = await gd(env, "/v1/games/servers", { game: code }, "POST", { auth: false, expect: [403] });
+  const v = r.__status === 403 || !r.servers ? [] : Object.entries(r.servers).slice(0, 80).map(([k, l]) => ({ value: String(k).slice(0, 64), label: String(l).slice(0, 64) }));
+  SRV_CACHE.set(code, { t: Date.now(), v });
+  return v;
+}
+
 async function listGames(env, kind = "game") {
   kind = kind === "giftcard" ? "giftcard" : "game";
   const [games, stats, prices] = await Promise.all([
@@ -147,7 +172,7 @@ async function listGames(env, kind = "game") {
     if (v > 0 && (!low.has(gid) || v < low.get(gid))) low.set(gid, v);
   }
   const fresh = Date.now() - 14 * 86400000;
-  return games.filter((g) => !g.region_of).map(({ created_at, region_of, ...g }, i) => {
+  return games.filter((g) => !g.region_of).map((g) => ({ ...g, icon_url: iconPath(env, g.icon_url) })).map(({ created_at, region_of, ...g }, i) => {
     const st = by.get(g.id) || {};
     return { ...g, rank: i, from_usd: low.get(g.id) || null, sold: soldBand(Number(st.sold) || 0), discount_pct: Math.min(Number(st.discount_pct) || 0, 90), is_new: new Date(created_at).getTime() > fresh };
   });
@@ -178,6 +203,8 @@ async function countryOf(env, request, url) {
 async function gamePage(env, request, url, slug) {
   const g = await sb(env, `games?slug=eq.${encodeURIComponent(slug)}&status=eq.active&select=id,slug,name,category,description,icon_url,required_fields,kind,region_of,region_label`);
   if (!g.length) throw bad("Juego no encontrado.", 404);
+  g[0].icon_url = iconPath(env, g[0].icon_url);
+  if ((g[0].required_fields || []).includes("server")) g[0].servers = await gameServers(env, g[0].id).catch(() => []);
   // Regiones: el juego principal + sus regiones activas (ej. Free Fire LATAM, Brazil, Global).
   const rootId = g[0].region_of || g[0].id;
   const sib = await sb(env, `games?status=eq.active&or=(id.eq.${rootId},region_of.eq.${rootId})&select=id,slug,name,region_label,region_of&order=sort_order.asc,name.asc`);
@@ -511,7 +538,7 @@ function imageType(b) {
 async function storageUpload(env, path, bytes, type, bucket = "proofs") {
   const r = await fetch(`${env.SUPABASE_URL}/storage/v1/object/${bucket}/${path}`, {
     method: "POST",
-    headers: { ...authHeaders(env.SUPABASE_SERVICE_ROLE_KEY), "content-type": type, "x-upsert": "false" },
+    headers: { ...authHeaders(env.SUPABASE_SERVICE_ROLE_KEY), "content-type": type, "x-upsert": "false", "cache-control": "max-age=31536000" },
     body: bytes,
   });
   if (!r.ok) throw new Error("storage_upload");
@@ -2185,8 +2212,35 @@ async function syncGameIcons(env) {
 const kick = (ectx, env) => { const p = processFulfillments(env).catch(() => {}); if (ectx && ectx.waitUntil) ectx.waitUntil(p); };
 const clientIp = (request) => request.headers.get("cf-connecting-ip") || "x";
 
+// Juegos nuevos en espera (borrador, orden 200-899): se confirma con el proveedor qué datos pide y qué paquetes tiene
+// antes de publicarlos. Uno por pasada del cron. Los que piden datos que la tienda no maneja quedan en borrador (orden 900).
+const NEW_GAME_MARGIN = 15;
+async function activatePendingGames(env) {
+  const rows = await sb(env, "games?kind=eq.game&status=eq.draft&sort_order=gte.200&sort_order=lt.900&provider_game=not.is.null&icon_url=not.is.null&select=id,slug,provider_game&order=sort_order.asc&limit=1", { service: true });
+  const g = rows[0];
+  if (!g) return;
+  const park = () => sb(env, `games?id=eq.${g.id}`, { method: "PATCH", service: true, body: { sort_order: 900 } });
+  let fields, cat;
+  try {
+    const r = await gd(env, "/v1/games/fields", { game: g.provider_game }, "POST", { auth: false });
+    fields = (r.info && Array.isArray(r.info.fields)) ? r.info.fields : [];
+    cat = await g2Catalogue(env, g.provider_game, true);
+  } catch (e) { if (!e.retry && e.code === "NOT_FOUND") await park(); return; }
+  if (!fields.includes("userid") || fields.some((f) => f !== "userid" && f !== "serverid") || !cat.length) return park();
+  const have = await sb(env, `products?game_id=eq.${g.id}&select=id&limit=1`, { service: true });
+  if (!have.length) {
+    const seen = new Set();
+    const ins = cat.filter((c) => !seen.has(gdName(c.name)) && seen.add(gdName(c.name))).map((c) => ({
+      sku: `${g.slug}-${c.name}`.toUpperCase().replace(/[^A-Z0-9]+/g, "-").slice(0, 48).replace(/-+$/, "") + "-" + rnd(3),
+      game_id: g.id, name: c.name, price_usd: priceFromCost(c.amount, NEW_GAME_MARGIN), status: "active", delivery_type: "api", cost: c.amount, cost_currency: "USD", external_sku: c.name,
+    }));
+    await sb(env, "products", { method: "POST", service: true, headers: { prefer: "return=minimal" }, body: ins });
+  }
+  await sb(env, `games?id=eq.${g.id}&status=eq.draft`, { method: "PATCH", service: true, body: { status: "active", required_fields: fields.includes("serverid") ? ["player_id", "server"] : ["player_id"] } });
+}
+
 export default {
-  async scheduled(event, env, ectx) { kick(ectx, env); if (ectx && ectx.waitUntil) ectx.waitUntil(syncGameIcons(env).catch(() => {})); },
+  async scheduled(event, env, ectx) { kick(ectx, env); if (ectx && ectx.waitUntil) ectx.waitUntil(syncGameIcons(env).then(() => activatePendingGames(env)).catch(() => {})); },
   async fetch(request, env, ectx) {
     const url = new URL(request.url);
     if (!url.pathname.startsWith("/api/")) {
@@ -2203,6 +2257,8 @@ export default {
       if (p === "/api/health" && m === "GET") return await health(env);
       if (p === "/api/config" && m === "GET")
         return json({ url: env.SUPABASE_URL, anonKey: env.SUPABASE_ANON_KEY, turnstile: env.TURNSTILE_SITE_KEY || null }); // la clave pública es pública por diseño
+      const ic = m === "GET" && /^\/api\/icon\/([A-Za-z0-9-]+\.(?:webp|png|jpe?g))$/.exec(p);
+      if (ic) return await artFile(env, ic[1]);
       if (p === "/api/games" && m === "GET") return json(await listGames(env, url.searchParams.get("kind")));
       const g = p.match(/^\/api\/games\/([a-z0-9-]+)\/products$/);
       if (g && m === "GET") return json(await listProducts(env, g[1]));

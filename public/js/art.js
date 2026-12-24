@@ -70,8 +70,8 @@
     d.className = 'art gl' + (cls ? ' ' + cls : '');
     var p = pick(g);
     d.style.setProperty('--h', p.h);
-    if (g.icon_url && /^(https:\/\/|\/img\/)/.test(g.icon_url)) {
-      var im = document.createElement('img'); im.alt = ''; im.loading = 'lazy'; im.src = g.icon_url;
+    if (g.icon_url && /^(https:\/\/|\/img\/|\/api\/icon\/)/.test(g.icon_url)) {
+      var im = document.createElement('img'); im.alt = ''; im.decoding = 'async'; im.src = g.icon_url;
       im.addEventListener('error', function () { im.remove(); fallback(); });
       d.appendChild(im);
     } else fallback();
