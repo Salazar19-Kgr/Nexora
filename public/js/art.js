@@ -91,5 +91,28 @@
   var MI = { pago_movil: 'phone', transferencia: 'bank', zelle: 'bank', binance: 'coin', usdt: 'coin', efectivo: 'cash', otro: 'coin' };
   function methodIcon(kind) { return icon(MI[kind] || 'coin', 'ic'); }
 
-  window.NXArt = { logo: logo, gem: gem, coin: coin, icon: icon, methodIcon: methodIcon, pick: pick, hue: function (g) { return pick(g).h; } };
+  // Convierte el texto de un método de pago en filas claras, cada una con su botón de copiar.
+  function payRows(text) {
+    var t = String(text || '').trim();
+    var m = t.match(/^(\d{4})\s*([A-Za-zÁÉÍÓÚÑáéíóúñ .]*?)\s*[-–|\/]\s*(0\d{10})\s*[-–|\/]\s*((?:[VEJG]-?)?\d{6,10})$/i);
+    if (m) return [['Banco', (m[2] ? m[2].trim() + ' · ' : '') + m[1], m[1]], ['Teléfono', m[3]], ['Cédula', m[4]]];
+    return t.split(/\n+/).map(function (l) {
+      l = l.trim(); var k = l.match(/^([^:]{2,30}):\s*(.+)$/);
+      if (k && !/^https?$/i.test(k[1])) return [k[1], k[2]];
+      return [/^\S+@\S+\.\S+$/.test(l) ? 'Correo' : /^\d{6,}$/.test(l) ? 'Número / ID' : 'Datos', l];
+    }).filter(function (r) { return r[1]; });
+  }
+  function payData(text) {
+    var box = document.createElement('div'); box.className = 'pdata';
+    payRows(text).forEach(function (r) {
+      var row = document.createElement('div'); row.className = 'pdrow';
+      var d = document.createElement('div'), l = document.createElement('small'), v = document.createElement('b'); l.textContent = r[0]; v.textContent = r[1]; d.append(l, v);
+      var c = document.createElement('button'); c.type = 'button'; c.className = 'pdcopy'; c.textContent = 'Copiar'; c.setAttribute('aria-label', 'Copiar ' + r[0]);
+      c.addEventListener('click', function () { if (navigator.clipboard) navigator.clipboard.writeText(r[2] || r[1]).then(function () { c.textContent = '✓ Copiado'; c.classList.add('ok'); setTimeout(function () { c.textContent = 'Copiar'; c.classList.remove('ok'); }, 1400); }); });
+      row.append(d, c); box.append(row);
+    });
+    return box;
+  }
+
+  window.NXArt = { payData: payData, logo: logo, gem: gem, coin: coin, icon: icon, methodIcon: methodIcon, pick: pick, hue: function (g) { return pick(g).h; } };
 })();

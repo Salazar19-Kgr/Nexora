@@ -6,21 +6,8 @@
   function usd(n) { return '$' + Number(n || 0).toFixed(2); }
   function el(t, c, x) { var e = document.createElement(t); if (c) e.className = c; if (x != null) e.textContent = x; return e; }
   var api = function (p, o) { return NXApi(p, o, token); };
-  var sheet = $('#sheet'), opener = $('#openbal'), lastFocus = null;
-  function openSheet() {
-    lastFocus = document.activeElement; sbal(); sheet.hidden = false;
-    requestAnimationFrame(function () { sheet.classList.add('open'); });
-    document.body.classList.add('noscroll'); var f = sheet.querySelector('.chip'); if (f) f.focus({ preventScroll: true });
-  }
-  function closeSheet() {
-    sheet.classList.remove('open'); document.body.classList.remove('noscroll');
-    setTimeout(function () { sheet.hidden = true; }, 260); if (lastFocus && lastFocus.focus) lastFocus.focus();
-  }
-  function sbal() { var b = $('#bal'), t = $('#sbal'); if (b && t) t.textContent = b.textContent; }
-  if (opener) opener.addEventListener('click', openSheet);
-  sheet.addEventListener('click', function (e) { if (e.target.closest('[data-close]')) closeSheet(); });
-  document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && !sheet.hidden) closeSheet(); });
-  if (location.hash === '#saldo') setTimeout(openSheet, 400);
+  var opener = $('#openbal');
+  if (opener) opener.addEventListener('click', function () { location.hash = 'billetera'; });
   var msg = $('#tmsg');
   function say(t, ok) { msg.textContent = t || ''; msg.className = 'msg' + (ok ? ' ok' : ''); }
 
@@ -54,7 +41,7 @@
 
   function refresh() {
     pay.hidden = !(amount && method); if (pay.hidden) return;
-    $('#tins').textContent = method.instructions || '';
+    var tp = $('#tins'); tp.replaceChildren(NXArt.payData(method.instructions || ''));
     $('#tdue').textContent = 'Calculando…';
     var sm = $('#tsum'); sm.replaceChildren(el('span', null, 'Recargas'), el('b', null, usd(amount)), el('span', null, 'con ' + mname()));
     $('#tinsbox').hidden = !method.instructions;
@@ -66,7 +53,7 @@
   // Estado de las recargas. Si hay alguna en revisión, se consulta cada pocos segundos y el saldo se actualiza solo.
   var seen = null, tick = null;
   function setBal(v) { var t = usd(v), b = $('#bal'), s = $('#sbal'); if (b) b.textContent = t; if (s) s.textContent = t; }
-  function syncBal() { return api('/api/me').then(function (me) { if (me && me.balance_usd != null) setBal(me.balance_usd); return me; }).catch(function () {}); }
+  function syncBal() { return api('/api/me').then(function (me) { if (me && me.balance_usd != null) setBal(me.balance_usd); if (window.NXAvatar) NXAvatar.set(me); return me; }).catch(function () {}); }
   function loadMine() {
     return api('/api/topups').then(function (rows) {
       var l = $('#tlist'); l.replaceChildren(); $('#tlh').hidden = !rows.length;
@@ -103,7 +90,7 @@
   NX.ready.then(function (o) {
     if (!o.session) return; token = o.session.access_token;
     api('/api/payment-methods').then(function (m) { methods = m; drawMethods(); }).catch(function () { drawMethods(); });
-    loadMine();
+    loadMine(); syncBal();
     var cp = $('#tcopy'); if (cp) cp.addEventListener('click', function () { var t = method && method.instructions || ''; if (navigator.clipboard) navigator.clipboard.writeText(t).then(function () { cp.textContent = '¡Copiado!'; setTimeout(function () { cp.textContent = 'Copiar datos'; }, 1500); }); });
   });
 })();

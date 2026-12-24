@@ -642,14 +642,53 @@ async function botPayment(env, request) {
 
 // ---------- Cuenta del usuario: perfil, canje y ruleta ----------
 async function myProfile(env, id) {
-  const rows = await sb(env, `profiles?id=eq.${id}&select=username,balance_usd,points,spins,coins,banned,country`, { service: true });
+  const rows = await sb(env, `profiles?id=eq.${id}&select=username,balance_usd,points,spins,coins,banned,country,avatar_url,avatar_frame`, { service: true });
   return rows[0] || { username: null, balance_usd: 0, points: 0, spins: 0, coins: 0, banned: false, country: null };
 }
 
 async function me(env, request) {
   const user = await needUser(env, request);
   const p = await myProfile(env, user.id);
-  return json({ username: p.username, balance_usd: p.balance_usd, points: p.points, spins: p.spins, coins: p.coins, country: p.country });
+  return json({ avatar_url: p.avatar_url || null, avatar_frame: p.avatar_frame || "azul", username: p.username, balance_usd: p.balance_usd, points: p.points, spins: p.spins, coins: p.coins, country: p.country });
+}
+
+// Foto de perfil: el teléfono ya la recorta y comprime; aquí solo se aceptan WEBP/JPEG pequeños.
+const AVATARS = "avatars", FRAMES = ["azul", "naranja", "verde", "turquesa", "coral", "plata"];
+async function avatarSave(env, request) {
+  const user = await needUser(env, request);
+  limit(`avatar:${user.id}`, 6, 60000);
+  if (!(await dbHit(env, `avatar:${user.id}`, 20, 3600))) throw bad("Cambiaste la foto muchas veces. Intenta más tarde.", 429);
+  if (Number(request.headers.get("content-length") || 0) > 400 * 1024) throw bad("La foto es demasiado pesada.", 413);
+  const form = await request.formData().catch(() => null);
+  const file = form && form.get("foto");
+  if (!file || typeof file === "string" || !file.size) throw bad("Elige una foto.");
+  if (file.size > 300 * 1024) throw bad("La foto es demasiado pesada.", 413);
+  const bytes = new Uint8Array(await file.arrayBuffer());
+  const t = imageType(bytes);
+  if (!t || t[1] === "png") throw bad("Formato de imagen no válido.");
+  const name = `${crypto.randomUUID()}.${t[1]}`;
+  await storageUpload(env, name, bytes, t[0], AVATARS);
+  const url = `${env.SUPABASE_URL}/storage/v1/object/public/${AVATARS}/${name}`;
+  await avatarSet(env, user.id, url);
+  return json({ avatar_url: url });
+}
+async function avatarSet(env, id, url) {
+  const old = (await myProfile(env, id)).avatar_url;
+  await sb(env, `profiles?id=eq.${id}`, { method: "PATCH", service: true, body: { avatar_url: url } });
+  if (old) await storageRemove(env, old.split("/").pop(), AVATARS);
+}
+async function avatarRemove(env, request) {
+  const user = await needUser(env, request);
+  await avatarSet(env, user.id, null);
+  return json({ avatar_url: null });
+}
+async function avatarFrame(env, request) {
+  const user = await needUser(env, request);
+  limit(`frame:${user.id}`, 30, 60000);
+  const frame = String((await readBody(request)).frame || "");
+  if (!FRAMES.includes(frame)) throw bad("Color no válido.");
+  await sb(env, `profiles?id=eq.${user.id}`, { method: "PATCH", service: true, body: { avatar_frame: frame } });
+  return json({ avatar_frame: frame });
 }
 
 // El país se elige una sola vez (el cliente no puede cambiarlo después; lo cambia un administrador).
@@ -1987,7 +2026,7 @@ async function stepFulfillment(env, f) {
         const sum = total > 1 ? Number(f.units_cost || 0) + Number(f.cost || (Number(st.price) > 0 ? Number(st.price) : 0)) : null;
         return fset(env, f.id, "completed", { order: pid, pstatus: s, ...(sum ? { cost: sum, cur: "USD" } : {}) });
       }
-      await rpc(env, "fulfillment_unit_done", { p_id: f.id, p_ref: pid, p_cost: Number(st.price) > 0 ? Number(st.price) : null });
+      await rpc(env, "fulfillment_unit_done", { p_id: f.id, p_ref: pid, p_cost: Number(st.price) > 0 ? Number(st.price) : null, p_unit: unitNo });
       return;
     }
     if (GD_FAIL.includes(s)) return fset(env, f.id, "failed", { order: pid, pstatus: s, error: `${total > 1 ? `unidad ${unitNo}/${total}: ` : ""}${String(st.message || st.remark || s)}`.slice(0, 200) });
@@ -2049,20 +2088,29 @@ async function stepGiftcard(env, f, o, prod) {
 const inflight = new Set();
 async function processFulfillments(env) {
   await rpc(env, "claim_deliveries", { p_limit: 20 });
-  const rows = await sb(env, `fulfillments?status=in.(queued,submitted)&next_try_at=lte.${encodeURIComponent(new Date().toISOString())}&order=created_at.asc&limit=20&select=*`, { service: true });
+  // Solo entregas de pedidos todavía abiertos: las viejas de pedidos ya resueltos no ocupan sitio en la cola.
+  const rows = await sb(env, `fulfillments?status=in.(queued,submitted)&next_try_at=lte.${encodeURIComponent(new Date().toISOString())}&order=created_at.asc&limit=20&select=*,orders!inner(status)&orders.status=in.(paid,delivering)`, { service: true });
   const todo = rows.filter((f) => !inflight.has(f.id));
   await Promise.all(todo.map(async (f) => {
     inflight.add(f.id);
+    let mine = false;
     try {
-      let cur = f;
+      // Candado en la base de datos: aunque haya varios servidores a la vez, cada entrega la trabaja uno solo.
+      mine = (await rpc(env, "fulfillment_claim", { p_id: f.id, p_secs: 90 })) === true;
+      if (!mine) return;
+      let cur = (await sb(env, `fulfillments?id=eq.${f.id}&select=*`, { service: true }))[0]; // datos frescos ya con el candado
       // Pedidos de varias unidades: al terminar una se compra la siguiente enseguida (sin esperar al siguiente minuto).
-      for (let i = 0; i < 10; i++) {
+      for (let i = 0; cur && i < 10; i++) {
         await stepFulfillment(env, cur);
         const nx = await sb(env, `fulfillments?id=eq.${cur.id}&select=*`, { service: true });
         if (!nx[0] || nx[0].status !== "queued" || nx[0].units_done === cur.units_done) break;
         cur = nx[0];
+        await sb(env, `fulfillments?id=eq.${cur.id}`, { method: "PATCH", service: true, body: { locked_until: new Date(Date.now() + 90000).toISOString() } });
       }
-    } catch (e) { /* se reintenta en el próximo ciclo */ } finally { inflight.delete(f.id); }
+    } catch (e) { /* se reintenta en el próximo ciclo */ } finally {
+      inflight.delete(f.id);
+      if (mine) await sb(env, `fulfillments?id=eq.${f.id}`, { method: "PATCH", service: true, body: { locked_until: null } }).catch(() => {});
+    }
   }));
   return { processed: todo.length };
 }
@@ -2182,6 +2230,9 @@ export default {
       if (p === "/api/maintenance/login" && m === "POST") return await maintLogin(env, request);
       if (p === "/api/username" && m === "GET") return await usernameAvailable(env, url, request);
       if (p === "/api/me" && m === "GET") return await me(env, request);
+      if (p === "/api/avatar" && m === "POST") return await avatarSave(env, request);
+      if (p === "/api/avatar" && m === "DELETE") return await avatarRemove(env, request);
+      if (p === "/api/avatar/frame" && m === "POST") return await avatarFrame(env, request);
       if (p === "/api/country" && m === "POST") return await setCountry(env, request);
       if (p === "/api/redeem" && m === "POST") return await redeem(env, request);
       if (p === "/api/wheel" && m === "GET") return await wheelInfo(env, request);

@@ -39,7 +39,9 @@
     });
   }
 
+  var sumKey = '';
   function drawSummary() {
+    var key = JSON.stringify([order.products, order.player_details, order.amount_usd, order.discount_usd, order.quantity]); if (key === sumKey) return; sumKey = key;
     var g = (order.products && order.products.games) || {};
     var s = $('#sum'); s.replaceChildren();
     var logo = NXArt.logo(g, 'mid');
@@ -56,12 +58,33 @@
   }
 
   function status(icon, cls, title, text, extra) {
-    var s = $('#s-status'); s.replaceChildren(); s.hidden = false;
-    var c = document.createElement('div'); c.className = 'card stat-card ' + cls;
+    var s = $('#s-status'); s.hidden = false;
+    var live = s.firstElementChild, busyNow = cls === 'wait' || cls === 'ok work';
+    // Mientras se verifica o se entrega la tarjeta NO se vuelve a crear: solo cambian los textos y el círculo sigue girando.
+    if (live && live.dataset.key === cls + '|' + title) return;
+    if (live && busyNow && live.dataset.busy && extra) {
+      live.dataset.key = cls + '|' + title; live.className = 'card stat-card ' + cls;
+      live.querySelector('.bigic').replaceChildren(NXArt.icon(icon, 'ic'));
+      live.querySelector('h2').textContent = title; live.querySelector('p').textContent = text;
+      var old = live.querySelectorAll('.tl li');
+      Array.prototype.forEach.call(extra.children, function (li, i) { if (old[i]) old[i].className = li.className; });
+      return;
+    }
+    s.replaceChildren();
+    var c = document.createElement('div'); c.className = 'card stat-card ' + cls; c.dataset.key = cls + '|' + title; if (busyNow) c.dataset.busy = '1';
     var i = document.createElement('div'); i.className = 'bigic'; i.append(NXArt.icon(icon, 'ic'));
     var h = document.createElement('h2'); h.textContent = title;
     var p = document.createElement('p'); p.className = 'muted'; p.textContent = text;
     c.append(i, h, p); if (extra) c.append(extra); s.append(c);
+  }
+  // Aviso de entrega (se puede apagar en Configuración)
+  function notify() {
+    try {
+      if (localStorage.getItem('nx_alert') === '0') return;
+      if (navigator.vibrate) navigator.vibrate([90, 60, 140]);
+      var A = window.AudioContext || window.webkitAudioContext; if (!A) return;
+      var a = new A(); [660, 880, 1320].forEach(function (hz, i) { var o = a.createOscillator(), g = a.createGain(), t = a.currentTime + i * 0.12; o.frequency.value = hz; g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.12, t + 0.02); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.25); o.connect(g); g.connect(a.destination); o.start(t); o.stop(t + 0.27); });
+    } catch (e) { /* sin sonido */ }
   }
   function link(href, text) { var a = document.createElement('a'); a.className = 'btn'; a.href = href; a.textContent = text; a.style.marginTop = '12px'; return a; }
   function steps(active) {
@@ -73,7 +96,8 @@
   function route(first, prev) {
     var st = order.status;
     clearTimeout(timer);
-    ['#s-methods', '#s-pay', '#s-proof', '#s-status'].forEach(function (x) { show(x, false); });
+    ['#s-methods', '#s-pay', '#s-proof'].forEach(function (x) { show(x, false); });
+    if (st === 'pending') { show('#s-status', false); $('#s-status').replaceChildren(); }
     if (st === 'pending') {
       var pr = order.proof;
       if (pr && pr.status === 'rejected') say('Tu comprobante anterior fue rechazado' + (pr.reject_reason ? ': ' + pr.reject_reason : '.') + ' Envía uno nuevo.');
@@ -97,7 +121,7 @@
       wrap.append(box, link('/giftcards', 'Comprar otra gift card'));
       status('check', 'ok', '¡Tu gift card está lista!', 'Este es tu código. Guárdalo y no lo compartas: quien lo tenga puede canjearlo. También lo encuentras en Pedidos.', wrap);
     }
-    else if (st === 'completed') { var dw = document.createElement('div'); dw.append(steps(4), link('/juegos', 'Recargar otro juego')); status('check', 'ok' + (prev && prev !== 'completed' ? ' celebrate' : ''), '¡Recarga entregada!', 'Disfruta tus diamantes. Gracias por elegir NEXORA.', dw); }
+    else if (st === 'completed') { if (prev && prev !== 'completed') notify(); var dw = document.createElement('div'); dw.append(steps(4), link('/juegos', 'Recargar otro juego')); status('check', 'ok' + (prev && prev !== 'completed' ? ' celebrate' : ''), '¡Recarga entregada!', 'Disfruta tus diamantes. Gracias por elegir NEXORA.', dw); }
     else if (st === 'refunded') status('back', 'bad', 'Pedido reembolsado', 'Este pedido fue reembolsado. Si tienes dudas escríbenos a soporte.', link('/ajustes#soporte', 'Ir a soporte'));
     else if (st === 'disputed') status('clock', 'wait', 'Pedido en revisión', 'Estamos revisando este pedido con prioridad. Escríbenos si necesitas ayuda.', link('/ajustes#soporte', 'Ir a soporte'));
     else status('back', 'bad', 'Pedido cancelado', 'Este pedido fue rechazado o cancelado.', link('/juegos', 'Hacer otro pedido'));
@@ -142,7 +166,7 @@
       var ok = Number(order.amount_usd) >= Number(m.min_usd || 0);
       var b = document.createElement('button'); b.type = 'button'; b.className = 'prow mrow'; b.disabled = !ok; b.setAttribute('role', 'radio'); b.setAttribute('aria-checked', 'false');
       if (method && method.id === m.id) { b.classList.add('on'); b.setAttribute('aria-checked', 'true'); }
-      var ic = document.createElement('span'); ic.className = 'radio'; ic.setAttribute('aria-hidden', 'true');
+      var ic = document.createElement('span'); ic.className = 'mico k-' + String(m.kind || '').replace(/[^a-z0-9_-]/gi, ''); ic.setAttribute('aria-hidden', 'true'); ic.append(NXArt.methodIcon(m.kind));
       var i = document.createElement('div'); i.className = 'pi';
       var nm = document.createElement('b'); nm.textContent = m.name;
       var sm = document.createElement('small'); sm.textContent = ok ? (m.currency === 'USDT' ? 'Equivale a ' + usd(order.amount_usd) : 'Pagas en ' + m.currency) : ('Mínimo ' + usd(m.min_usd));
@@ -158,7 +182,7 @@
     method = m;
     Array.prototype.forEach.call(document.querySelectorAll('#mlist .prow'), function (x, i) { var on = methods[i] && methods[i].id === m.id; x.classList.toggle('on', on); x.setAttribute('aria-checked', on ? 'true' : 'false'); });
     drawSum(m);
-    $('#amt').textContent = expected(m); $('#mname').textContent = m.name; $('#instr').textContent = m.instructions;
+    $('#amt').textContent = expected(m); $('#mname').textContent = m.name; $('#instr').textContent = m.instructions; $('#pdata').replaceChildren(NXArt.payData(m.instructions));
     show('#s-pay', true); show('#s-proof', true);
     if (!keep) setTimeout(function () { $('#s-pay').scrollIntoView({ behavior: 'smooth', block: 'start' }); }, 60);
   }

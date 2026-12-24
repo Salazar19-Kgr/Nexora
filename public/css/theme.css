@@ -294,3 +294,48 @@ html,body{overscroll-behavior-y:none}
 /* v61 · Las entradas laterales no deben ensanchar la página: si se ensancha, Android baja la barra fija fuera de la pantalla */
 html,body,main,.foot{overflow-x:clip;max-width:100%}
 main.wrap{max-width:1120px}
+
+/* ---------- v62 · Billetera, datos de pago, foto de perfil ---------- */
+.side nav a[href="/cuenta#billetera"]{--c:#35d399}
+.wallet[hidden]{display:none}
+.wcard{padding:22px 20px;border-radius:22px;margin:14px 0 18px;background:linear-gradient(135deg,#0f3d3a,#10263f 65%,#14181f);border:1px solid rgba(53,211,153,.4)}
+.wcard small{color:#a9d9cc;font-weight:600;letter-spacing:.08em;text-transform:uppercase;font-size:.7rem}
+.wcard strong{display:block;font-size:2.4rem;line-height:1.15;margin:4px 0 6px}
+.wcard p{color:#b9c6d3;font-size:.85rem}
+.pdata{display:grid;gap:8px;margin:10px 0 12px}
+.pdrow{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:11px 12px 11px 14px;border-radius:14px;background:#0f1116;border:1px solid var(--line)}
+.pdrow>div{min-width:0}.pdrow small{display:block;color:var(--tx2);font-size:.7rem;text-transform:uppercase;letter-spacing:.07em}
+.pdrow b{display:block;font-size:1.02rem;word-break:break-all;user-select:all}
+.pdcopy{flex:none;padding:8px 13px;border-radius:999px;border:1px solid var(--line);background:#1d2129;color:var(--tx);font-weight:700;font-size:.78rem;cursor:pointer}
+.pdcopy.ok{border-color:#35d399;color:#35d399}
+#mlist .mrow{border-radius:18px;padding:14px;gap:12px;display:flex;align-items:center}
+#mlist .mico,#tmeth .mico{width:46px;height:46px;flex:none;border-radius:14px;display:grid;place-items:center;background:rgba(74,168,255,.14);color:#4aa8ff}
+#mlist .mrow:nth-child(4n+2) .mico,#tmeth .mrow:nth-child(4n+2) .mico{background:rgba(255,138,61,.14);color:#ff8a3d}
+#mlist .mrow:nth-child(4n+3) .mico,#tmeth .mrow:nth-child(4n+3) .mico{background:rgba(53,211,153,.14);color:#35d399}
+#mlist .mrow:nth-child(4n+4) .mico,#tmeth .mrow:nth-child(4n+4) .mico{background:rgba(34,203,214,.14);color:#22cbd6}
+#mlist .mrow .pi{flex:1;min-width:0;text-align:left}
+#mlist .mrow.on{border-color:#ff8a3d;box-shadow:0 0 0 2px rgba(255,138,61,.28)}
+.avcard{text-align:center}.avcard h3{font-size:.85rem;color:var(--tx2);margin:8px 0}
+.avcard .btns{justify-content:center}
+.avbig{width:128px;height:128px;margin:6px auto 14px;border-radius:50%;padding:4px;background:var(--ring,#4aa8ff)}
+.avbig img{width:100%;height:100%;border-radius:50%;object-fit:cover;display:block;background:#0f1116}
+.av img,#userbtn img{object-fit:cover}
+[data-frame=azul]{--ring:#4aa8ff}[data-frame=naranja]{--ring:#ff8a3d}[data-frame=verde]{--ring:#35d399}[data-frame=turquesa]{--ring:#22cbd6}[data-frame=coral]{--ring:#ff6b5e}[data-frame=plata]{--ring:#cfd6e2}
+.av[data-frame],#userbtn[data-frame]{border-color:var(--ring)!important}
+.frames{display:flex;justify-content:center;gap:10px;flex-wrap:wrap}
+.frames button{width:38px;height:38px;border-radius:50%;border:3px solid #0f1116;background:var(--ring);cursor:pointer}
+.frames button.on{box-shadow:0 0 0 2px var(--ring)}
+.sw{display:flex!important;align-items:center;justify-content:space-between;gap:12px;cursor:pointer}
+.sw small{display:block;color:var(--tx2);font-weight:400}
+.sw input{position:absolute;opacity:0;width:1px;height:1px}
+.sw i{flex:none;width:50px;height:28px;border-radius:99px;background:#333844;position:relative;transition:background .2s}
+.sw i::after{content:"";position:absolute;top:3px;left:3px;width:22px;height:22px;border-radius:50%;background:#fff;transition:transform .2s}
+.sw input:checked+i{background:#35d399}.sw input:checked+i::after{transform:translateX(22px)}
+.sw input:focus-visible+i{outline:2px solid #fff;outline-offset:2px}
+#mlist.plist{display:grid;grid-template-columns:minmax(0,1fr);gap:10px}
+#mlist .mrow{flex-direction:row;width:100%}
+#mlist .mrow .pi b,#mlist .mrow .pi small{display:block}
+#mlist .mrow .pp{margin-left:auto;white-space:nowrap}
+body[data-view]:not([data-view=resumen]):not([data-view=menu]) .panel .ph .badge{display:none}
+#tinsbox{display:block}
+#tinsbox[hidden]{display:none}

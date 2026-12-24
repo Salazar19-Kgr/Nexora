@@ -12,13 +12,13 @@
     if (!o.sb || !o.session) { location.replace('/login'); return; }
     var sb = o.sb, u = o.session.user;
     var name = (u.user_metadata && u.user_metadata.username) || (u.email || '').split('@')[0] || 'usuario';
-    var av = $('#av'); if (av) { var im = document.createElement('img'); im.src = '/img/girl-avatar.webp?v=58'; im.alt = ''; av.textContent = ''; av.append(im); }
+    var av = $('#av'); if (av) { var im = document.createElement('img'); im.alt = ''; im.dataset.avatar = ''; av.textContent = ''; av.append(im); if (window.NXAvatar) NXAvatar.paint(); }
     $('#uname').textContent = name;
     $('#umail').textContent = u.email || '';
     var fu = $('#f-user'), fm = $('#f-mail');
     if (fu) fu.value = name;
     if (fm) fm.value = u.email || '';
-    $('#out').addEventListener('click', function () { sb.auth.signOut().then(function () { location.href = '/'; }); });
+    $('#out').addEventListener('click', function () { if (window.NXAvatar) NXAvatar.clear(); sb.auth.signOut().then(function () { location.href = '/'; }); });
 
     var list = $('#orders');
     if (list) loadOrders(sb, list);

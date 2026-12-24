@@ -3,6 +3,7 @@
   var reduce = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
   var path = location.pathname.replace(/\/+$/, '') || '/';
   if (/^\/(admin|ceo)/.test(path)) return;
+  var still = /^\/pago/.test(path); // en el pago nada entra de lado
   document.documentElement.dataset.page = path.slice(1).replace('.html', '') || 'inicio';
 
   // 1) Entradas laterales (alternan izquierda/derecha) cuando el elemento aparece en pantalla.
@@ -26,7 +27,7 @@
     (root || document).querySelectorAll('.sec-h2,.promo2,.perks,.bcard,.cat:not(.sk),.nx-card,.stat,.card').forEach(function (e) {
       if (e.dataset.rv || e.closest('.tabbar,.nxhead,dialog')) return;
       e.dataset.rv = (n++ % 2 ? 'r' : 'l');
-      if (reduce) return;
+      if (reduce || still || e.closest('.acct')) return;
       e.classList.add('rv'); pend.push(e);
     });
     if (pend.length) queue();

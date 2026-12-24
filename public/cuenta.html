@@ -6,7 +6,7 @@
 <meta name="theme-color" content="#07121a">
 <title>Mi cuenta · NEXORA</title>
 <link rel="icon" href="/img/nexora-emblem.svg" type="image/svg+xml">
-<link rel="stylesheet" href="/css/nexora.css?v=60">
+<link rel="stylesheet" href="/css/nexora.css?v=62">
 </head>
 <body>
 <main class="wrap acct">
@@ -14,6 +14,7 @@
     <div class="who"><div class="av" id="av" aria-hidden="true"></div><div><strong id="uname">…</strong><small id="umail"></small></div></div>
     <nav aria-label="Mi cuenta">
       <a href="/cuenta#resumen"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-user"/></svg>Mi perfil</a>
+      <a href="/cuenta#billetera"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-wallet"/></svg>Billetera de Saldo</a>
       <a href="/cuenta#recompensas"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-star"/></svg>Recompensas</a>
       <a href="/pedidos"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-list"/></svg>Mis pedidos</a>
       <a href="/ajustes"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-settings"/></svg>Configuración</a>
@@ -24,22 +25,15 @@
   <section class="panel">
     <div class="ph"><div><h1>Mi perfil</h1><p>Tu espacio en NEXORA</p></div><span class="badge">Bienvenido de vuelta</span></div>
     <div class="stats five" data-sec="resumen">
-      <button type="button" class="stat stat-btn" id="openbal" aria-haspopup="dialog"><b id="bal">$0.00</b><span><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-wallet"/></svg>Saldo <em>Recargar</em></span></button>
+      <button type="button" class="stat stat-btn" id="openbal"><b id="bal">$0.00</b><span><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-wallet"/></svg>Saldo <em>Recargar</em></span></button>
       <div class="stat"><b id="coins">0</b><span><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-coin"/></svg>NexoCoins</span></div>
       <div class="stat"><b id="ocount">0</b><span><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-list"/></svg>Pedidos</span></div>
       <div class="stat"><b id="pts">0</b><span><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-star"/></svg>Puntos</span></div>
       <div class="stat"><b id="spn">0</b><span><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-bolt"/></svg>Giros</span></div>
     </div>
 
-    <div class="sheet" id="sheet" hidden>
-     <div class="sbg" data-close></div>
-     <div class="spane" role="dialog" aria-modal="true" aria-labelledby="stitle">
-      <div class="sgrip" aria-hidden="true"></div>
-      <div class="swallet">
-        <div><small>Tu saldo</small><strong id="sbal">$0.00</strong></div>
-        <button type="button" class="sx" data-close aria-label="Cerrar">✕</button>
-      </div>
-      <h2 id="stitle">Recargar saldo</h2>
+    <div class="wallet" data-sec="billetera" hidden>
+      <div class="wcard"><small>Saldo disponible</small><strong id="sbal">$0.00</strong><p>Úsalo para pagar tus recargas al instante, sin esperar revisión.</p></div>
     <div id="topup">
       <p class="muted">Recarga tu saldo y paga tus pedidos con un toque. Revisamos tu pago y el saldo aparece aquí solo, sin recargar la página.</p>
       <h3 class="tstep"><span>1</span>¿Cuánto quieres recargar?</h3>
@@ -54,7 +48,7 @@
           <h3 class="tstep"><span>3</span>Paga y confirma</h3>
           <div class="tsum" id="tsum"></div>
           <p class="note" id="tdue"></p>
-          <div class="tins" id="tinsbox" hidden><p class="muted" id="tins"></p><button type="button" class="btn ghost sm" id="tcopy">Copiar datos</button></div>
+          <div class="tins" id="tinsbox" hidden><div id="tins"></div><button type="button" class="btn ghost sm" id="tcopy">Copiar datos</button></div>
           <input id="tref" maxlength="64" placeholder="Referencia de tu pago" autocomplete="off" aria-label="Referencia">
           <button class="btn block" type="submit" id="tsend">Ya pagué, acreditar mi saldo</button>
         </div>
@@ -63,7 +57,6 @@
       <h3 class="tstep tlh" id="tlh" hidden>Tus recargas</h3>
       <div id="tlist"></div>
     </div>
-     </div>
     </div>
     <span id="recompensas"></span>
     <div class="rw" data-sec="recompensas" hidden>
@@ -94,14 +87,14 @@
     <div class="orders" data-sec="resumen" id="orders" data-limit="3" aria-live="polite"><p class="muted">Cargando…</p></div>
   </section>
 </main>
-<script src="/js/supabase.js?v=60"></script>
-<script src="/js/countries.js?v=60"></script>
-<script src="/js/chrome.js?v=60"></script>
-<script src="/js/motion.js?v=60" defer></script>
-<script src="/js/art.js?v=60"></script>
-<script src="/js/account.js?v=60"></script>
-<script src="/js/rewards.js?v=60"></script>
-<script src="/js/saldo.js?v=60"></script>
-<script src="/js/acctabs.js?v=60"></script>
+<script src="/js/supabase.js?v=62"></script>
+<script src="/js/countries.js?v=62"></script>
+<script src="/js/chrome.js?v=62"></script>
+<script src="/js/motion.js?v=62" defer></script>
+<script src="/js/art.js?v=62"></script>
+<script src="/js/account.js?v=62"></script>
+<script src="/js/rewards.js?v=62"></script>
+<script src="/js/saldo.js?v=62"></script>
+<script src="/js/acctabs.js?v=62"></script>
 </body>
 </html>

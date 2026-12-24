@@ -140,6 +140,19 @@
     })()
   };
 
+  // Foto de perfil (se recuerda en el teléfono para que no parpadee al cambiar de página)
+  window.NXAvatar = {
+    def: '/img/girl-avatar.webp?v=58',
+    get: function () { try { return JSON.parse(localStorage.getItem('nx_av')) || {}; } catch (e) { return {}; } },
+    set: function (m) { if (!m || m.avatar_url === undefined && m.avatar_frame === undefined) return; var c = window.NXAvatar.get(); if (m.avatar_url !== undefined) c.u = m.avatar_url; if (m.avatar_frame !== undefined) c.f = m.avatar_frame; try { localStorage.setItem('nx_av', JSON.stringify(c)); } catch (e) {} window.NXAvatar.paint(c); },
+    clear: function () { try { localStorage.removeItem('nx_av'); } catch (e) {} },
+    paint: function (c) {
+      c = c || window.NXAvatar.get();
+      var src = /^https:\/\//.test(c.u || '') ? c.u : window.NXAvatar.def;
+      Array.prototype.forEach.call(document.querySelectorAll('img[data-avatar]'), function (i) { if (i.getAttribute('src') !== src) i.src = src; i.parentNode.dataset.frame = c.f || 'azul'; });
+    }
+  };
+
   var COUNTRIES = window.NXCountries || [['VE', 'Venezuela'], ['DO', 'República Dominicana']];
   window.NXCountries = COUNTRIES;
 
@@ -192,7 +205,7 @@
     btn.setAttribute('aria-label', 'Menú de cuenta');
     btn.setAttribute('aria-haspopup', 'menu');
     btn.setAttribute('tabindex', '0');
-    var pic = document.createElement('img'); pic.src = '/img/girl-avatar.webp?v=58'; pic.alt = ''; btn.textContent = ''; btn.appendChild(pic);
+    var pic = document.createElement('img'); pic.alt = ''; pic.dataset.avatar = ''; btn.textContent = ''; btn.appendChild(pic); window.NXAvatar.paint(); if (window.NXApi) window.NXApi('/api/me', null, o.session.access_token).then(window.NXAvatar.set).catch(function () {});
     var menu = document.createElement('div');
     menu.className = 'menu';
     menu.hidden = true;

@@ -3,7 +3,7 @@
   var panel = document.querySelector('.acct .panel'); if (!panel) return;
   var path = location.pathname.replace(/\.html$/, '').replace(/\/+$/, '');
   var VIEWS = {
-    '/cuenta': { def: 'menu', t: { menu: ['Mi perfil', 'Tu espacio en NEXORA'], resumen: ['Mi perfil', 'Tu saldo y tu actividad'], recompensas: ['Recompensas', 'Códigos y ruleta de premios'] } },
+    '/cuenta': { def: 'menu', t: { menu: ['Mi perfil', 'Tu espacio en NEXORA'], resumen: ['Mi perfil', 'Tu saldo y tu actividad'], billetera: ['Billetera de Saldo', 'Recarga y revisa tu saldo'], recompensas: ['Recompensas', 'Códigos y ruleta de premios'] } },
     '/ajustes': { def: 'perfil', t: { perfil: ['Configuración', 'Tus datos y tu seguridad'], seguridad: ['Configuración', 'Tus datos y tu seguridad'], soporte: ['Soporte', 'Estamos para ayudarte'] } },
     '/pedidos': { def: 'pedidos', t: {} }
   };
@@ -20,7 +20,8 @@
   }
   function go() {
     var k = location.hash.slice(1);
-    if (k === 'saldo' || k === 'pedidos') k = 'resumen';
+    if (k === 'saldo') k = 'billetera';
+    if (k === 'pedidos') k = 'resumen';
     if (!V.t[k]) k = V.def;
     var sec = k === 'menu' ? 'resumen' : k;
     document.body.dataset.view = k;

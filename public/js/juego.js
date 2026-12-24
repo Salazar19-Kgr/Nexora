@@ -1,4 +1,5 @@
 (function () {
+  var game = null;
   var $ = function (s) { return document.querySelector(s); };
   var slug = new URLSearchParams(location.search).get('g') || '';
   var data = null, sel = null, token = null, busy = false, qty = 1;
@@ -72,6 +73,7 @@
     $('#gname').textContent = g.name; $('#gcat').textContent = g.category || '';
     $('#glogo').replaceChildren(NXArt.logo(g, 'big'));
     $('#server_row').hidden = !(g.required_fields || []).includes('server');
+    game = g; try { var saved = (JSON.parse(localStorage.getItem('nx_ids')) || {})[g.slug]; if (saved) { if (!$('#player_id').value) $('#player_id').value = saved.p || ''; if (!$('#server').value) $('#server').value = saved.s || ''; } } catch (e) {}
     var list = $('#plist'); list.replaceChildren(); sel = null;
     if (!d.country) { var e0 = document.createElement('div'); e0.className = 'empty'; e0.textContent = 'Elige tu país para ver los precios.'; list.append(e0); return; }
     if (!d.products.length) { var e = document.createElement('div'); e.className = 'empty'; e.textContent = 'Este juego aún no tiene paquetes disponibles en tu país.'; list.append(e); return; }
@@ -179,7 +181,9 @@
       NXApi('/api/orders', {
         method: 'POST', headers: { 'content-type': 'application/json' },
         body: JSON.stringify({ product_id: sel.id, quantity: qty, coupon: $('#coupon').value.trim(), use_coins: $('#usecoins').checked, player: { player_id: pid, server: srv } })
-      }, token).then(function (r) { location.href = '/pago?o=' + encodeURIComponent(r.order_id); })
+      }, token).then(function (r) {
+        try { if (pid && game && game.slug) { var all = JSON.parse(localStorage.getItem('nx_ids')) || {}; all[game.slug] = { n: game.name, p: pid, s: srv }; localStorage.setItem('nx_ids', JSON.stringify(all)); } } catch (e) {}
+        location.href = '/pago?o=' + encodeURIComponent(r.order_id); })
         .catch(function (e) { busy = false; $('#buy').disabled = false; say(e.message); });
     });
   });
