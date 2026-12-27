@@ -593,3 +593,11 @@ a:focus-visible,button:focus-visible{outline:2px solid rgba(92,182,255,.8);outli
 @keyframes nxring{from{transform:scale(1);opacity:.8}to{transform:scale(2.1);opacity:0}}
 @keyframes nxcard{from{transform:translateY(8px);opacity:.6}to{transform:none;opacity:1}}
 @media (prefers-reduced-motion:reduce){.stat-card.work .bigic::after,.stat-card.celebrate *{animation:none!important}}
+
+/* Accesos con los colores propios de cada marca: vivos, con un brillo suave */
+.soc.google{--b:#4285F4}.soc.krypton{--b:#2f8cff}.soc.discord{--b:#5865F2}.soc.facebook{--b:#0866FF}.soc.ceo{--b:#38a8ff}
+.socials .soc i{border-color:color-mix(in srgb,var(--b) 60%,transparent);background:color-mix(in srgb,var(--b) 16%,#0b1016);box-shadow:0 0 10px color-mix(in srgb,var(--b) 28%,transparent)}
+.socials .soc:hover i,.socials .soc:focus-visible i{border-color:var(--b)}
+.socials .soc svg{width:28px;height:28px}
+.socials .soc img{width:30px;height:30px;filter:brightness(1.2) saturate(1.2)}
+.socials .soc span{color:#fff}
