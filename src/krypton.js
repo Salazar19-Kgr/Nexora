@@ -24,6 +24,10 @@ const paso = (name, res, body) =>
   [name, res && res.status, body && (body.error_code || body.error || body.code)].filter(Boolean).join("-").replace(/[^A-Za-z0-9_-]/g, "").slice(0, 48);
 const bodyOf = (res) => res.clone().json().catch(() => null);
 
+// El teléfono puede pedir la vuelta de KRYPTON dos veces seguidas y el código solo se canjea una.
+// La repetición (mismo código y misma cookie) recibe la respuesta de la primera. Dura 60 s, en memoria.
+const vueltas = new Map();
+
 export function kryptonAuth({ json, authHeaders, sb, dbHit, clientIp }) {
   const callbackUrl = (request) => new URL("/api/auth/krypton/callback", request.url).toString();
   // Service binding en producción: un Worker no puede llamar por URL a otro *.workers.dev de la misma cuenta.
@@ -86,6 +90,25 @@ export function kryptonAuth({ json, authHeaders, sb, dbHit, clientIp }) {
   }
 
   async function callback(env, request) {
+    const code = new URL(request.url).searchParams.get("code");
+    const flow = readCookie(request, FLOW);
+    if (!code || !flow) return run(env, request);
+    for (const [k, v] of vueltas) if (v.at < Date.now() - 60000) vueltas.delete(k);
+    const key = `${code}.${flow}`;
+    const seen = vueltas.get(key);
+    if (seen) {
+      for (let i = 0; i < 100 && !seen.headers; i++) await new Promise((r) => setTimeout(r, 100));
+      if (seen.headers) return new Response(null, { status: 302, headers: new Headers(seen.headers) });
+      return redirect("/login?krypton=servicio&paso=REPETIDA");
+    }
+    const entry = { at: Date.now() };
+    vueltas.set(key, entry);
+    const res = await run(env, request);
+    entry.headers = new Headers(res.headers);
+    return res;
+  }
+
+  async function run(env, request) {
     try {
       return await finish(env, request);
     } catch (e) {
@@ -116,7 +139,11 @@ export function kryptonAuth({ json, authHeaders, sb, dbHit, clientIp }) {
         code_verifier: verifier,
       }).toString(),
     });
-    if (!tokenRes.ok) return stop("servicio", paso("TOKEN", tokenRes, await bodyOf(tokenRes)));
+    if (!tokenRes.ok) {
+      const why = await bodyOf(tokenRes);
+      const detail = String((why && why.error_description) || "").replace(/\s+/g, "_");
+      return stop("servicio", paso("TOKEN", tokenRes, { error: [why && why.error, detail].filter(Boolean).join("-") }));
+    }
     const token = await tokenRes.json();
     const infoRes = await krypton(env, "/oauth/userinfo", { headers: { authorization: `Bearer ${token.access_token}` } });
     if (!infoRes.ok) return stop("servicio", paso("PERFIL", infoRes, await bodyOf(infoRes)));
