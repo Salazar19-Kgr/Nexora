@@ -1,0 +1,132 @@
+// "Continuar con KRYPTON": OAuth 2 + PKCE contra KRYPTON ID y sesión propia de NEXORA.
+const BASE = "https://krypton-ecosystem.prds33735435.workers.dev";
+const FLOW = "__Host-kx";   // state + verifier (10 min)
+const SESS = "__Host-ks";   // sesión de paso al navegador (60 s)
+
+const enc = new TextEncoder();
+const b64u = (buf) => btoa(String.fromCharCode(...new Uint8Array(buf))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+const random = () => b64u(crypto.getRandomValues(new Uint8Array(32)));
+const cookie = (name, value, age) => `${name}=${value}; Path=/; Max-Age=${age}; HttpOnly; Secure; SameSite=Lax`;
+const readCookie = (request, name) => {
+  const m = (request.headers.get("cookie") || "").match(new RegExp("(?:^|;\\s*)" + name + "=([^;]*)"));
+  return m ? m[1] : "";
+};
+const redirect = (to, cookies = []) => {
+  const h = new Headers({ location: to, "cache-control": "no-store", "referrer-policy": "no-referrer" });
+  for (const c of cookies) h.append("set-cookie", c);
+  return new Response(null, { status: 302, headers: h });
+};
+
+export function kryptonAuth({ json, authHeaders, sb, dbHit, clientIp }) {
+  const callbackUrl = (request) => new URL("/api/auth/krypton/callback", request.url).toString();
+  // Service binding en producción: un Worker no puede llamar por URL a otro *.workers.dev de la misma cuenta.
+  const krypton = (env, path, init) =>
+    env.KRYPTON ? env.KRYPTON.fetch(new Request(BASE + path, init)) : fetch(BASE + path, init);
+  const auth = (env, path, key, method, body) =>
+    fetch(`${env.SUPABASE_URL}/auth/v1/${path}`, { method, headers: authHeaders(key), body: JSON.stringify(body) });
+
+  async function start(env, request) {
+    if (!env.KRYPTON_CLIENT_ID) return redirect("/login?krypton=no_disponible");
+    const state = random(), verifier = random();
+    const q = new URLSearchParams({
+      response_type: "code",
+      client_id: env.KRYPTON_CLIENT_ID,
+      redirect_uri: callbackUrl(request),
+      scope: "openid email profile",
+      state,
+      code_challenge: b64u(await crypto.subtle.digest("SHA-256", enc.encode(verifier))),
+      code_challenge_method: "S256",
+    });
+    return redirect(`${BASE}/oauth/authorize?${q}`, [cookie(FLOW, `${state}.${verifier}`, 600)]);
+  }
+
+  // Devuelve el usuario de NEXORA para esta identidad, o el motivo del rechazo.
+  async function nexoraUser(env, who) {
+    const service = env.SUPABASE_SERVICE_ROLE_KEY;
+    const email = who.email.toLowerCase();
+    const made = await auth(env, "admin/users", service, "POST", {
+      email,
+      email_confirm: true,
+      password: random() + "aA1!",
+      app_metadata: { krypton_sub: who.sub },
+      user_metadata: { full_name: who.name || undefined, avatar_url: who.picture || undefined },
+    });
+    const created = made.ok;
+    if (!created && made.status !== 422) return { error: "servicio" };
+
+    const linkRes = await auth(env, "admin/generate_link", service, "POST", { type: "magiclink", email });
+    if (!linkRes.ok) return { error: "servicio" };
+    const link = await linkRes.json();
+    const meta = link.app_metadata || {};
+
+    if (!created && meta.krypton_sub !== who.sub) {
+      // NEXORA no confirma correos en el registro con contraseña: una cuenta así pudo crearla
+      // otra persona con este correo. Solo se enlaza si el correo lo verificó una red social.
+      const providers = meta.providers || [];
+      const social = providers.length > 0 && !providers.includes("email");
+      if (!social) return { error: "usa_clave" };
+    }
+
+    const rows = await sb(env, `profiles?id=eq.${link.id}&select=role,banned`, { service: true });
+    if (rows[0] && rows[0].banned) return { error: "suspendida" };
+    if (rows[0] && rows[0].role && rows[0].role !== "customer") return { error: "equipo" };
+
+    if (!created && meta.krypton_sub !== who.sub) {
+      const up = await auth(env, `admin/users/${link.id}`, service, "PUT", { app_metadata: { krypton_sub: who.sub } });
+      if (!up.ok) return { error: "servicio" };
+    }
+    return { hash: link.hashed_token, type: link.verification_type || "magiclink" };
+  }
+
+  async function callback(env, request) {
+    const url = new URL(request.url);
+    const clear = cookie(FLOW, "", 0);
+    const stop = (why) => redirect(`/login?krypton=${why}`, [clear]);
+    if (!(await dbHit(env, `krypton:${clientIp(request)}`, 20, 60))) return stop("espera");
+
+    const [state, verifier] = readCookie(request, FLOW).split(".");
+    const code = url.searchParams.get("code");
+    if (!state || !verifier || url.searchParams.get("state") !== state) return stop("vencido");
+    if (!code) return stop("cancelado");
+
+    const tokenRes = await krypton(env, "/oauth/token", {
+      method: "POST",
+      headers: { "content-type": "application/x-www-form-urlencoded" },
+      body: new URLSearchParams({
+        grant_type: "authorization_code",
+        client_id: env.KRYPTON_CLIENT_ID,
+        code,
+        redirect_uri: callbackUrl(request),
+        code_verifier: verifier,
+      }).toString(),
+    });
+    if (!tokenRes.ok) return stop("servicio");
+    const token = await tokenRes.json();
+    const infoRes = await krypton(env, "/oauth/userinfo", { headers: { authorization: `Bearer ${token.access_token}` } });
+    if (!infoRes.ok) return stop("servicio");
+    const who = await infoRes.json();
+    if (!who.sub || !who.email || who.email_verified !== true || /@nexora\.invalid$/i.test(who.email)) return stop("correo");
+
+    const user = await nexoraUser(env, who);
+    if (user.error) return stop(user.error);
+
+    const res = await auth(env, "verify", env.SUPABASE_ANON_KEY, "POST", { type: user.type, token_hash: user.hash });
+    if (!res.ok) return stop("servicio");
+    const s = await res.json();
+    if (!s.access_token || !s.refresh_token) return stop("servicio");
+    const pass = encodeURIComponent(JSON.stringify([s.access_token, s.refresh_token]));
+    return redirect("/login?krypton=ok", [clear, cookie(SESS, pass, 60)]);
+  }
+
+  function session(env, request) {
+    if (request.headers.get("origin") !== new URL(request.url).origin) return json({ error: "Origen no permitido" }, 403);
+    let pair = null;
+    try { pair = JSON.parse(decodeURIComponent(readCookie(request, SESS))); } catch {}
+    if (!pair) return json({ error: "La sesión venció. Intenta de nuevo." }, 401);
+    const res = json({ access_token: pair[0], refresh_token: pair[1] });
+    res.headers.append("set-cookie", cookie(SESS, "", 0));
+    return res;
+  }
+
+  return { start, callback, session };
+}

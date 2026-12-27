@@ -117,8 +117,8 @@ dialog input:focus,dialog select:focus{border-color:var(--acc)}
 .link{display:block;text-align:center;margin:14px 0;color:var(--hi);text-decoration:underline;font-size:.92rem;background:none;border:0;cursor:pointer;width:100%}
 .or{display:flex;align-items:center;gap:10px;color:var(--tx2);font-size:.82rem;margin:8px 0 12px}
 .or::before,.or::after{content:"";flex:1;height:1px;background:var(--line2)}
-.socials{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
-.soc{height:52px;display:grid;place-items:center;border-radius:14px;background:rgba(4,7,10,.88);border:1px solid var(--line2);cursor:pointer}
+.socials{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
+.soc{height:66px;min-width:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:7px;border-radius:14px;background:rgba(4,7,10,.88);border:1px solid var(--line2);cursor:pointer}
 .soc:hover{border-color:var(--acc)}
 .soc svg{width:26px;height:26px}
 .alt{text-align:center;color:var(--tx2);font-size:.9rem;margin-top:16px}
@@ -322,7 +322,10 @@ a.order:hover{border-color:var(--acc)}
 .ph .btn.sm{align-self:flex-start}
 [hidden]{display:none!important}
 
-.socials.four{grid-template-columns:repeat(4,1fr)}
+.socials.five{grid-template-columns:repeat(5,1fr);gap:6px}
+.soc span{font-size:10px;line-height:1;color:#e8f1f7;white-space:nowrap}
+.soc img{width:26px;height:26px;border-radius:7px;display:block}
+.soc{text-decoration:none}
 .soc.ceo{border-color:var(--acc);background:rgba(22,129,217,.08);box-shadow:0 0 14px rgba(22,129,217,.25)}
 .soc.ceo svg{width:28px;height:28px}
 .auth-art{height:226px;max-width:48%;opacity:.92}

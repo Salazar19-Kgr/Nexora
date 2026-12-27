@@ -4,5 +4,6 @@
   "compatibility_date": "2026-11-01",
   "assets": { "directory": "./public", "binding": "ASSETS", "run_worker_first": ["/*", "!/css/*", "!/js/*", "!/img/*", "!/sw.js", "!/admin.webmanifest"] },
   "triggers": { "crons": ["* * * * *"] },
-  "vars": { "SUPABASE_URL": "https://bnvtlcfxeeeqfwgcykzk.supabase.co" }
+  "vars": { "SUPABASE_URL": "https://bnvtlcfxeeeqfwgcykzk.supabase.co", "KRYPTON_CLIENT_ID": "kr_d2210565a03142d9b7eea6653c988921" },
+  "services": [{ "binding": "KRYPTON", "service": "krypton-ecosystem" }]
 }

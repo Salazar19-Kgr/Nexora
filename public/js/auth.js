@@ -28,9 +28,19 @@
   });
 
   var box = $('#socials');
-  ['google', 'discord', 'facebook'].forEach(function (p) {
+  function named(el, text) { var n = document.createElement('span'); n.textContent = text; el.append(n); }
+  ['google', 'krypton', 'discord', 'facebook'].forEach(function (p) {
+    if (p === 'krypton') {
+      var k = document.createElement('a');
+      k.href = '/api/auth/krypton/start'; k.className = 'soc';
+      k.innerHTML = '<img src="/img/krypton.png" alt="" width="26" height="26">';
+      k.setAttribute('aria-label', 'Continuar con KRYPTON PLATFORM');
+      named(k, 'KRYPTON'); box.append(k);
+      return;
+    }
     var b = document.createElement('button');
     b.type = 'button'; b.className = 'soc'; b.innerHTML = ICONS[p];
+    named(b, NAMES[p]);
     b.setAttribute('aria-label', 'Continuar con ' + NAMES[p]);
     b.addEventListener('click', function () {
       say('');
@@ -47,7 +57,35 @@
     var c = document.createElement('a');
     c.href = '/ceo'; c.className = 'soc ceo'; c.innerHTML = CEO_ICON;
     c.setAttribute('aria-label', 'Iniciar sesión como SSECEO'); c.title = 'Iniciar sesión como SSECEO';
-    box.classList.add('four'); box.append(c);
+    named(c, 'SSECEO'); box.classList.add('five'); box.append(c);
+  }
+
+  // Regreso desde KRYPTON
+  var back = new URLSearchParams(location.search).get('krypton');
+  if (back) {
+    history.replaceState(null, '', location.pathname);
+    var WHY = {
+      usa_clave: 'Ya existe una cuenta con ese correo. Entra con tu usuario y contraseña.',
+      suspendida: 'Tu cuenta está suspendida. Escríbenos por soporte.',
+      equipo: 'Las cuentas del equipo entran con usuario y contraseña.',
+      correo: 'KRYPTON no pudo confirmar tu correo. Entra con otra opción.',
+      cancelado: 'No se autorizó el acceso con KRYPTON.',
+      vencido: 'El intento venció. Vuelve a tocar KRYPTON.',
+      espera: 'Demasiados intentos. Espera un momento.'
+    };
+    if (back !== 'ok') say(WHY[back] || 'No se pudo iniciar con KRYPTON.');
+    else {
+      window.NX.ready.then(function (o) {
+        if (!o.sb) return say('El servicio de cuentas no está disponible todavía.');
+        return post('/api/auth/krypton/session', {}).then(function (r) {
+          if (!r.ok) return say(r.d.error || 'No se pudo iniciar sesión.');
+          return o.sb.auth.setSession({ access_token: r.d.access_token, refresh_token: r.d.refresh_token }).then(function (s) {
+            if (s.error) return say('No se pudo iniciar sesión.');
+            location.href = '/';
+          });
+        });
+      });
+    }
   }
 
   function post(path, body) {

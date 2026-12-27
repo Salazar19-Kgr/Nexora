@@ -3,6 +3,8 @@
 //   SUPABASE_ANON_KEY  (publishable)   SUPABASE_SERVICE_ROLE_KEY (secret)
 // Regla del panel: los botones ocultos NO protegen nada. Cada acción se valida aquí, por rol.
 
+import { kryptonAuth } from "./krypton.js";
+
 class HttpError extends Error {
   constructor(status, message) { super(message); this.status = status; }
 }
@@ -2280,6 +2282,12 @@ export default {
       if (p === "/api/topups" && m === "GET") return await topupsMine(env, request);
       if (p === "/api/topups/amount" && m === "GET") return await topupAmount(env, request, url);
       if (p === "/api/login" && m === "POST") return await login(env, request);
+      if (p.startsWith("/api/auth/krypton/")) {
+        const k = kryptonAuth({ json, authHeaders, sb, dbHit, clientIp });
+        if (p === "/api/auth/krypton/start" && m === "GET") return await k.start(env, request);
+        if (p === "/api/auth/krypton/callback" && m === "GET") return await k.callback(env, request);
+        if (p === "/api/auth/krypton/session" && m === "POST") return k.session(env, request);
+      }
       if (p === "/api/ceo/status" && m === "GET") return await ceoStatus(env);
       if (p === "/api/ceo/register" && m === "POST") return await ceoRegister(env, request);
       if (p === "/api/ceo/login" && m === "POST") return await ceoLogin(env, request);
