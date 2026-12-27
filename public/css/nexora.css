@@ -335,7 +335,8 @@ a.order:hover{border-color:var(--acc)}
 @media(min-width:560px){.auth-art{-webkit-mask-image:linear-gradient(90deg,transparent 0,#000 34%),linear-gradient(180deg,transparent 0,#000 8%);mask-image:linear-gradient(90deg,transparent 0,#000 34%),linear-gradient(180deg,transparent 0,#000 8%)}}
 .promo .art{-webkit-mask-image:linear-gradient(90deg,transparent,#000 38%),linear-gradient(180deg,transparent,#000 10%);mask-image:linear-gradient(90deg,transparent,#000 38%),linear-gradient(180deg,transparent,#000 10%);-webkit-mask-composite:source-in;mask-composite:intersect}
 
-.auth-art{-webkit-mask-image:none!important;mask-image:none!important}
+/* La foto se funde con la tarjeta: ningún borde del recuadro queda a la vista */
+.auth-art{-webkit-mask-image:linear-gradient(90deg,transparent 0,rgba(0,0,0,.18) 12%,rgba(0,0,0,.6) 26%,#000 44%,#000 82%,rgba(0,0,0,.5) 93%,transparent 100%),linear-gradient(180deg,transparent 0,rgba(0,0,0,.55) 9%,#000 22%,#000 56%,rgba(0,0,0,.55) 76%,rgba(0,0,0,.15) 90%,transparent 100%)!important;mask-image:linear-gradient(90deg,transparent 0,rgba(0,0,0,.18) 12%,rgba(0,0,0,.6) 26%,#000 44%,#000 82%,rgba(0,0,0,.5) 93%,transparent 100%),linear-gradient(180deg,transparent 0,rgba(0,0,0,.55) 9%,#000 22%,#000 56%,rgba(0,0,0,.55) 76%,rgba(0,0,0,.15) 90%,transparent 100%)!important;-webkit-mask-composite:source-in!important;mask-composite:intersect!important}
 
 /* ---- Panel admin separado ---- */
 .adm-top .bar{justify-content:space-between}
