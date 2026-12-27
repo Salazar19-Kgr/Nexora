@@ -602,3 +602,19 @@ a:focus-visible,button:focus-visible{outline:2px solid rgba(92,182,255,.8);outli
 .socials .soc svg{width:28px;height:28px}
 .socials .soc img{width:30px;height:30px;filter:brightness(1.2) saturate(1.2)}
 .socials .soc span{color:#fff}
+
+/* v68: iconos fijos dentro del campo (no se mueven al escribir, ver la clave o pegar) */
+.field>.ic{left:14px;right:auto;top:16px;bottom:auto;transform:none;pointer-events:none}
+.field>.eye{left:auto;right:6px;top:6px;bottom:auto;margin:0;transform:none;z-index:1}
+.field>.eye .ic{position:static}
+/* v68: diseño para computadora */
+@media(min-width:860px){
+  body:has(>main.wrap){display:flex;flex-direction:column}
+  body:has(>main.wrap)>*{flex-shrink:0}
+  body>main.wrap{flex-grow:1}
+  .auth-main{align-content:center;padding-top:36px;padding-bottom:44px}
+  .auth-card{max-width:960px;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);min-height:620px}
+  .auth-body{grid-column:1;max-width:none;padding:44px 44px 36px;align-self:center}
+  .auth-art{left:auto;right:0;top:0;bottom:0;width:52%;height:100%;max-width:none;object-fit:cover;object-position:center top;opacity:1;
+    -webkit-mask-image:linear-gradient(90deg,transparent 0,rgba(0,0,0,.35) 14%,#000 38%)!important;mask-image:linear-gradient(90deg,transparent 0,rgba(0,0,0,.35) 14%,#000 38%)!important;-webkit-mask-composite:source-over;mask-composite:add}
+}
