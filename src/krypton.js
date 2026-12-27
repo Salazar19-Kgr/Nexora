@@ -2,6 +2,7 @@
 const BASE = "https://krypton-ecosystem.prds33735435.workers.dev";
 const FLOW = "__Host-kx";   // state + verifier (10 min)
 const SESS = "__Host-ks";   // sesión de paso al navegador (60 s)
+const LINK = "__Host-kl";   // vinculación pendiente con una cuenta con contraseña (10 min)
 
 const enc = new TextEncoder();
 const b64u = (buf) => btoa(String.fromCharCode(...new Uint8Array(buf))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
@@ -75,7 +76,7 @@ export function kryptonAuth({ json, authHeaders, sb, dbHit, clientIp }) {
       // otra persona con este correo. Solo se enlaza si el correo lo verificó una red social.
       const providers = meta.providers || [];
       const social = providers.length > 0 && !providers.includes("email");
-      if (!social) return { error: "usa_clave" };
+      if (!social) return { error: "usa_clave", pending: { sub: who.sub, email } };
     }
 
     const rows = await sb(env, `profiles?id=eq.${link.id}&select=role,banned`, { service: true });
@@ -151,6 +152,7 @@ export function kryptonAuth({ json, authHeaders, sb, dbHit, clientIp }) {
     if (!who.sub || !who.email || who.email_verified !== true || /@nexora\.invalid$/i.test(who.email)) return stop("correo");
 
     const user = await nexoraUser(env, who);
+    if (user.pending) return redirect("/login?krypton=usa_clave", [clear, cookie(LINK, encodeURIComponent(JSON.stringify(user.pending)), 600)]);
     if (user.error) return stop(user.error, user.step);
 
     const res = await auth(env, "verify", env.SUPABASE_ANON_KEY, "POST", { type: user.type, token_hash: user.hash });
@@ -171,5 +173,27 @@ export function kryptonAuth({ json, authHeaders, sb, dbHit, clientIp }) {
     return res;
   }
 
-  return { start, callback, session };
+  // Une una cuenta con contraseña con KRYPTON. Exige las dos pruebas: la sesión de NEXORA
+  // (la contraseña recién escrita) y el mismo correo verificado por KRYPTON hace menos de 10 min.
+  async function link(env, request) {
+    if (request.headers.get("origin") !== new URL(request.url).origin) return json({ error: "Origen no permitido" }, 403);
+    let pending = null;
+    try { pending = JSON.parse(decodeURIComponent(readCookie(request, LINK))); } catch {}
+    if (!pending || !pending.sub || !pending.email) return json({ linked: false });
+    if (!(await dbHit(env, `krypton-link:${clientIp(request)}`, 10, 60))) return json({ linked: false }, 429);
+    const bearer = request.headers.get("authorization") || "";
+    const me = await fetch(`${env.SUPABASE_URL}/auth/v1/user`, { headers: { apikey: env.SUPABASE_ANON_KEY, authorization: bearer } });
+    if (!me.ok) return json({ linked: false }, 401);
+    const user = await me.json();
+    if (String(user.email || "").toLowerCase() !== pending.email) return json({ linked: false });
+    const rows = await sb(env, `profiles?id=eq.${user.id}&select=role,banned`, { service: true });
+    if (rows[0] && (rows[0].banned || STAFF.includes(rows[0].role))) return json({ linked: false });
+    const up = await auth(env, `admin/users/${user.id}`, env.SUPABASE_SERVICE_ROLE_KEY, "PUT", { app_metadata: { krypton_sub: pending.sub } });
+    if (!up.ok) return json({ linked: false }, 502);
+    const res = json({ linked: true });
+    res.headers.append("set-cookie", cookie(LINK, "", 0));
+    return res;
+  }
+
+  return { start, callback, session, link };
 }

@@ -66,7 +66,7 @@
   if (back) {
     history.replaceState(null, '', location.pathname);
     var WHY = {
-      usa_clave: 'Ya existe una cuenta con ese correo. Entra con tu usuario y contraseña.',
+      usa_clave: 'Ya tienes cuenta con ese correo. Entra una vez con tu contraseña y quedará unida a KRYPTON.',
       suspendida: 'Tu cuenta está suspendida. Escríbenos por soporte.',
       equipo: 'Las cuentas del equipo entran con usuario y contraseña.',
       correo: 'KRYPTON no pudo confirmar tu correo. Entra con otra opción.',
@@ -111,7 +111,9 @@
       if (!r.ok) { say(r.d.error || 'No se pudo iniciar sesión.'); return busy(false); }
       return sb.auth.setSession({ access_token: r.d.access_token, refresh_token: r.d.refresh_token }).then(function (s) {
         if (s.error) { say('No se pudo iniciar sesión.'); return busy(false); }
-        location.href = '/';
+        // Si venías de KRYPTON, deja la cuenta unida. Si no, el servidor no hace nada.
+        return fetch('/api/auth/krypton/link', { method: 'POST', headers: { authorization: 'Bearer ' + r.d.access_token } })
+          .catch(function () {}).then(function () { location.href = '/'; });
       });
     });
   }

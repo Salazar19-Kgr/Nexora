@@ -2287,6 +2287,7 @@ export default {
         if (p === "/api/auth/krypton/start" && m === "GET") return await k.start(env, request);
         if (p === "/api/auth/krypton/callback" && m === "GET") return await k.callback(env, request);
         if (p === "/api/auth/krypton/session" && m === "POST") return k.session(env, request);
+        if (p === "/api/auth/krypton/link" && m === "POST") return await k.link(env, request);
       }
       if (p === "/api/ceo/status" && m === "GET") return await ceoStatus(env);
       if (p === "/api/ceo/register" && m === "POST") return await ceoRegister(env, request);
