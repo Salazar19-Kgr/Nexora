@@ -17,6 +17,13 @@ const redirect = (to, cookies = []) => {
   return new Response(null, { status: 302, headers: h });
 };
 
+// Solo el equipo entra únicamente con contraseña; cualquier otro rol es un cliente.
+const STAFF = ["owner", "admin", "operator", "finance", "support"];
+// Código corto del paso que falló, para mostrarlo en pantalla. Nunca lleva datos ni claves.
+const paso = (name, res, body) =>
+  [name, res && res.status, body && (body.error_code || body.error || body.code)].filter(Boolean).join("-").replace(/[^A-Za-z0-9_-]/g, "").slice(0, 48);
+const bodyOf = (res) => res.clone().json().catch(() => null);
+
 export function kryptonAuth({ json, authHeaders, sb, dbHit, clientIp }) {
   const callbackUrl = (request) => new URL("/api/auth/krypton/callback", request.url).toString();
   // Service binding en producción: un Worker no puede llamar por URL a otro *.workers.dev de la misma cuenta.
@@ -52,10 +59,10 @@ export function kryptonAuth({ json, authHeaders, sb, dbHit, clientIp }) {
       user_metadata: { full_name: who.name || undefined, avatar_url: who.picture || undefined },
     });
     const created = made.ok;
-    if (!created && made.status !== 422) return { error: "servicio" };
+    if (!created && made.status !== 422) return { error: "servicio", step: paso("CUENTA", made, await bodyOf(made)) };
 
     const linkRes = await auth(env, "admin/generate_link", service, "POST", { type: "magiclink", email });
-    if (!linkRes.ok) return { error: "servicio" };
+    if (!linkRes.ok) return { error: "servicio", step: paso("ENLACE", linkRes, await bodyOf(linkRes)) };
     const link = await linkRes.json();
     const meta = link.app_metadata || {};
 
@@ -69,19 +76,28 @@ export function kryptonAuth({ json, authHeaders, sb, dbHit, clientIp }) {
 
     const rows = await sb(env, `profiles?id=eq.${link.id}&select=role,banned`, { service: true });
     if (rows[0] && rows[0].banned) return { error: "suspendida" };
-    if (rows[0] && rows[0].role && rows[0].role !== "customer") return { error: "equipo" };
+    if (rows[0] && STAFF.includes(rows[0].role)) return { error: "equipo" };
 
     if (!created && meta.krypton_sub !== who.sub) {
       const up = await auth(env, `admin/users/${link.id}`, service, "PUT", { app_metadata: { krypton_sub: who.sub } });
-      if (!up.ok) return { error: "servicio" };
+      if (!up.ok) return { error: "servicio", step: paso("MARCA", up, await bodyOf(up)) };
     }
     return { hash: link.hashed_token, type: link.verification_type || "magiclink" };
   }
 
   async function callback(env, request) {
+    try {
+      return await finish(env, request);
+    } catch (e) {
+      const why = String((e && e.message) || "error").replace(/[^A-Za-z0-9_]/g, "").slice(0, 40);
+      return redirect(`/login?krypton=servicio&paso=INTERNO-${why}`, [cookie(FLOW, "", 0)]);
+    }
+  }
+
+  async function finish(env, request) {
     const url = new URL(request.url);
     const clear = cookie(FLOW, "", 0);
-    const stop = (why) => redirect(`/login?krypton=${why}`, [clear]);
+    const stop = (why, step) => redirect(`/login?krypton=${why}${step ? `&paso=${step}` : ""}`, [clear]);
     if (!(await dbHit(env, `krypton:${clientIp(request)}`, 20, 60))) return stop("espera");
 
     const [state, verifier] = readCookie(request, FLOW).split(".");
@@ -100,20 +116,20 @@ export function kryptonAuth({ json, authHeaders, sb, dbHit, clientIp }) {
         code_verifier: verifier,
       }).toString(),
     });
-    if (!tokenRes.ok) return stop("servicio");
+    if (!tokenRes.ok) return stop("servicio", paso("TOKEN", tokenRes, await bodyOf(tokenRes)));
     const token = await tokenRes.json();
     const infoRes = await krypton(env, "/oauth/userinfo", { headers: { authorization: `Bearer ${token.access_token}` } });
-    if (!infoRes.ok) return stop("servicio");
+    if (!infoRes.ok) return stop("servicio", paso("PERFIL", infoRes, await bodyOf(infoRes)));
     const who = await infoRes.json();
     if (!who.sub || !who.email || who.email_verified !== true || /@nexora\.invalid$/i.test(who.email)) return stop("correo");
 
     const user = await nexoraUser(env, who);
-    if (user.error) return stop(user.error);
+    if (user.error) return stop(user.error, user.step);
 
     const res = await auth(env, "verify", env.SUPABASE_ANON_KEY, "POST", { type: user.type, token_hash: user.hash });
-    if (!res.ok) return stop("servicio");
+    if (!res.ok) return stop("servicio", paso("SESION", res, await bodyOf(res)));
     const s = await res.json();
-    if (!s.access_token || !s.refresh_token) return stop("servicio");
+    if (!s.access_token || !s.refresh_token) return stop("servicio", "SESION-VACIA");
     const pass = encodeURIComponent(JSON.stringify([s.access_token, s.refresh_token]));
     return redirect("/login?krypton=ok", [clear, cookie(SESS, pass, 60)]);
   }

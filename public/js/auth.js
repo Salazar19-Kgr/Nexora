@@ -61,7 +61,8 @@
   }
 
   // Regreso desde KRYPTON
-  var back = new URLSearchParams(location.search).get('krypton');
+  var params = new URLSearchParams(location.search), back = params.get('krypton');
+  var step = (params.get('paso') || '').replace(/[^A-Za-z0-9_-]/g, '');
   if (back) {
     history.replaceState(null, '', location.pathname);
     var WHY = {
@@ -73,17 +74,17 @@
       vencido: 'El intento venció. Vuelve a tocar KRYPTON.',
       espera: 'Demasiados intentos. Espera un momento.'
     };
-    if (back !== 'ok') say(WHY[back] || 'No se pudo iniciar con KRYPTON.');
+    if (back !== 'ok') say((WHY[back] || 'No se pudo iniciar con KRYPTON.') + (step ? ' (Código: ' + step + ')' : ''));
     else {
       window.NX.ready.then(function (o) {
         if (!o.sb) return say('El servicio de cuentas no está disponible todavía.');
         return post('/api/auth/krypton/session', {}).then(function (r) {
-          if (!r.ok) return say(r.d.error || 'No se pudo iniciar sesión.');
+          if (!r.ok) return say((r.d.error || 'No se pudo iniciar sesión.') + ' (Código: PASE-' + (r.d.code || 'sin-cookie') + ')');
           return o.sb.auth.setSession({ access_token: r.d.access_token, refresh_token: r.d.refresh_token }).then(function (s) {
-            if (s.error) return say('No se pudo iniciar sesión.');
+            if (s.error) return say('No se pudo iniciar sesión. (Código: NAVEGADOR)');
             location.href = '/';
           });
-        });
+        }).catch(function () { say('No se pudo iniciar sesión. (Código: RED)'); });
       });
     }
   }
