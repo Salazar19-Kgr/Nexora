@@ -28,7 +28,7 @@
   });
 
   var box = $('#socials');
-  function named(el, text) { var n = document.createElement('span'); n.textContent = text; el.append(n); }
+  function named(el, text) { var i = document.createElement('i'); i.innerHTML = el.innerHTML; var n = document.createElement('span'); n.textContent = text; el.replaceChildren(i, n); }
   ['google', 'krypton', 'discord', 'facebook'].forEach(function (p) {
     if (p === 'krypton') {
       var k = document.createElement('a');
