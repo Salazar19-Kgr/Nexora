@@ -4,6 +4,7 @@
 // Regla del panel: los botones ocultos NO protegen nada. Cada acción se valida aquí, por rol.
 
 import { kryptonAuth } from "./krypton.js";
+import { steamApi, STEAM_SLUG } from "./steam.js";
 
 class HttpError extends Error {
   constructor(status, message) { super(message); this.status = status; }
@@ -164,7 +165,7 @@ async function listGames(env, kind = "game") {
   const [games, stats, prices] = await Promise.all([
     sb(env, `games?status=eq.active&kind=eq.${kind}&select=id,slug,name,category,description,icon_url,required_fields,created_at,region_of&order=sort_order.asc`),
     rpc(env, "game_stats", {}).catch(() => []),
-    sb(env, "products?status=eq.active&select=game_id,price_usd&limit=3000").catch(() => []),
+    sb(env, `products?status=eq.active&select=game_id,price_usd,games!inner(slug)&games.slug=neq.${STEAM_SLUG}&limit=3000`).catch(() => []),
   ]);
   const by = new Map((stats || []).map((r) => [r.game_id, r]));
   const parentOf = new Map(games.filter((g) => g.region_of).map((g) => [g.id, g.region_of]));
@@ -174,13 +175,14 @@ async function listGames(env, kind = "game") {
     if (v > 0 && (!low.has(gid) || v < low.get(gid))) low.set(gid, v);
   }
   const fresh = Date.now() - 14 * 86400000;
-  return games.filter((g) => !g.region_of).map((g) => ({ ...g, icon_url: iconPath(env, g.icon_url) })).map(({ created_at, region_of, ...g }, i) => {
+  return games.filter((g) => !g.region_of && g.slug !== STEAM_SLUG).map((g) => ({ ...g, icon_url: iconPath(env, g.icon_url) })).map(({ created_at, region_of, ...g }, i) => {
     const st = by.get(g.id) || {};
     return { ...g, rank: i, from_usd: low.get(g.id) || null, sold: soldBand(Number(st.sold) || 0), discount_pct: Math.min(Number(st.discount_pct) || 0, 90), is_new: new Date(created_at).getTime() > fresh };
   });
 }
 
 async function listProducts(env, slug) {
+  if (slug === STEAM_SLUG) return [];
   const g = await sb(env, `games?slug=eq.${encodeURIComponent(slug)}&status=eq.active&select=id`);
   if (!g.length) return [];
   return sb(env, `products?game_id=eq.${g[0].id}&status=eq.active&select=id,name,price_usd&order=price_usd.asc`);
@@ -204,7 +206,7 @@ async function countryOf(env, request, url) {
 
 async function gamePage(env, request, url, slug) {
   const g = await sb(env, `games?slug=eq.${encodeURIComponent(slug)}&status=eq.active&select=id,slug,name,category,description,icon_url,required_fields,kind,region_of,region_label`);
-  if (!g.length) throw bad("Juego no encontrado.", 404);
+  if (!g.length || slug === STEAM_SLUG) throw bad("Juego no encontrado.", 404);
   g[0].icon_url = iconPath(env, g[0].icon_url);
   if ((g[0].required_fields || []).includes("server")) g[0].servers = await gameServers(env, g[0].id).catch(() => []);
   // Regiones: el juego principal + sus regiones activas (ej. Free Fire LATAM, Brazil, Global).
@@ -457,7 +459,8 @@ const IS_ASSET = /\.(css|js|webp|png|jpe?g|gif|avif|svg|ico|json|webmanifest|wof
 // Operaciones públicas que se cierran con el mantenimiento activo (catálogo, compra y recarga). /api/admin, login y bot de pagos siguen abiertos.
 function maintGated(m, p) {
   if (/^\/api\/games(\/|$)/.test(p)) return m === "GET";
-  if (p === "/api/orders") return m === "POST";
+  if (p === "/api/orders" || p === "/api/steam/orders") return m === "POST";
+  if (/^\/api\/steam\/games(\/|$)/.test(p)) return m === "GET";
   if (/^\/api\/orders\/[0-9a-f-]{36}\/(pay-balance|proof)$/i.test(p)) return true;
   return /^\/api\/(payment-methods|check-id|verify-player\/status|topups(\/amount)?|spin|redeem)$/.test(p);
 }
@@ -478,7 +481,9 @@ async function createOrder(env, request) {
   if (!input.product_id || typeof input.player !== "object" || !input.player) throw bad("Datos incompletos.");
   const pid = uuidOrFail(input.product_id);
   // Gift cards no piden ID de jugador: el código se entrega en el pedido.
-  const kr = await sb(env, `products?id=eq.${pid}&select=games(kind)`, { service: true });
+  const kr = await sb(env, `products?id=eq.${pid}&select=games(kind,slug)`, { service: true });
+  // Los regalos de Steam solo se piden por /api/steam/orders (precio vigente y enlace validado).
+  if (kr[0] && kr[0].games && kr[0].games.slug === STEAM_SLUG) throw bad("Compra este juego desde la sección Steam.", 409);
   const isGift = !!(kr[0] && kr[0].games && kr[0].games.kind === "giftcard");
   const playerId = isGift ? "giftcard" : String(input.player.player_id || "").trim().slice(0, 64);
   if (!playerId) throw bad("Falta el ID del jugador.");
@@ -1641,6 +1646,7 @@ async function health(env) {
 //  (sin eso, los pedidos quedan en "manual" y nunca se gasta saldo del proveedor).
 // ======================================================================
 const gdConfigured = (env) => !!env.G2BULK_API_KEY;
+const steam = () => steamApi({ json, bad, sb, rpc, gd, gdConfigured, gdLive, needUser, readBody, limit, dbHit, assertOpen, clientIp, upsertPriceRows, ZONES, fset });
 // Real por defecto en cuanto existe G2BULK_API_KEY. Solo se pausa con PROVIDER_LIVE=0 (interruptor de emergencia).
 const gdLive = (env) => gdConfigured(env) && String(env.PROVIDER_LIVE || "") !== "0";
 
@@ -2000,10 +2006,11 @@ async function fset(env, id, status, o = {}) {
 
 // Un paso de la entrega: consulta el estado si ya se envió; si no, cotiza y compra con llave de idempotencia.
 async function stepFulfillment(env, f) {
-  const orders = await sb(env, `orders?id=eq.${f.order_id}&select=id,amount_usd,quantity,status,player_details,products(delivery_type,external_sku,games(provider_game,kind))`, { service: true });
+  const orders = await sb(env, `orders?id=eq.${f.order_id}&select=id,amount_usd,quantity,status,player_details,products(delivery_type,external_sku,games(provider_game,kind,slug))`, { service: true });
   const o = orders[0];
   if (!o || !["delivering", "paid"].includes(o.status)) return; // el pedido ya fue resuelto por otra vía
   const prod = o.products || {};
+  if (prod.games && prod.games.slug === STEAM_SLUG) return steam().step(env, f, o, prod);
   if (prod.games && prod.games.kind === "giftcard") return stepGiftcard(env, f, o, prod);
   const game = prod.games && prod.games.provider_game;
   const sku = String(prod.external_sku || "").trim();
@@ -2269,6 +2276,10 @@ export default {
       if (p === "/api/theme" && m === "GET") return await publicTheme(env);
       if (p === "/api/maintenance" && m === "GET") return await publicMaintenance(env);
       if (p === "/api/orders" && m === "POST") return await createOrder(env, request);
+      if (p === "/api/steam/games" && m === "GET") return await steam().list(env, request, url);
+      const sg = p.match(/^\/api\/steam\/games\/(\d{1,10})$/);
+      if (sg && m === "GET") return await steam().page(env, request, Number(sg[1]));
+      if (p === "/api/steam/orders" && m === "POST") return await steam().order(env, request);
       if (p === "/api/payment-methods" && m === "GET") return await paymentMethods(env, request);
       if (p === "/api/verify-player/status" && m === "GET") return json({ available: gdLive(env) });
       if (p === "/api/check-id" && m === "POST") return await checkPlayer(env, request);
