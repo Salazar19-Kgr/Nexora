@@ -50,6 +50,7 @@
     var sm = document.createElement('small'); var pd = order.player_details || {};
     sm.textContent = g.slug === 'steam' ? 'Regalo de Steam · Región ' + (pd.server || '—') : g.kind === 'giftcard' ? 'Gift Card · recibes un código' : 'ID ' + (pd.player_id || '—') + (pd.server ? ' · Servidor ' + pd.server : '');
     t.append(b, sm);
+    if (g.slug === 'steam' && order.status === 'pending') { var av = document.createElement('small'); av.textContent = 'Se entrega como regalo: acepta la solicitud de amistad en Steam. Revisa que la región sea la de tu cuenta antes de pagar.'; t.append(av); }
     var p = document.createElement('div'); p.className = 'st-tot';
     var tb = document.createElement('b'); tb.textContent = usd(order.amount_usd);
     p.append(tb);

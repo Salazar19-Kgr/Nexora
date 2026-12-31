@@ -6,15 +6,21 @@
 <meta name="theme-color" content="#07121a">
 <title>Steam · NEXORA</title>
 <link rel="icon" href="/img/nexora-emblem.svg" type="image/svg+xml">
-<link rel="stylesheet" href="/css/nexora.css?v=70">
-<link rel="stylesheet" href="/css/steam.css?v=70">
+<link rel="stylesheet" href="/css/nexora.css?v=71">
+<link rel="stylesheet" href="/css/steam.css?v=71">
 </head>
 <body>
 <main class="wrap page">
   <section id="list">
     <div class="ph"><div><h1>Steam</h1><p>Juegos de Steam enviados como regalo a tu cuenta</p></div><a class="btn ghost sm" href="/pedidos">Mis pedidos</a></div>
     <label class="search"><span class="sr">Buscar en Steam</span><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-search"/></svg><input id="q" type="search" placeholder="Nombre, enlace de la tienda o ID" autocomplete="off"></label>
-    <ol class="st-how"><li>Elige el juego y la región de tu cuenta</li><li>Pega tu enlace de invitación de amigo</li><li>Acepta la solicitud y llega tu regalo</li></ol>
+    <div class="st-info"><h2>¿Cómo se entrega?</h2>
+      <ul><li><b>Es un regalo dentro de Steam.</b> No recibes código, enlace de descarga ni APK, y nunca te pediremos tu contraseña.</li>
+      <li>Después de confirmar tu pago, llega una <b>solicitud de amistad</b> a tu Steam. El regalo se envía cuando la aceptas.</li>
+      <li>La <b>región</b> que elijas debe ser la de tu cuenta de Steam, o la entrega falla.</li>
+      <li>Tu enlace de invitación vence a los 30 días y puede servir una sola vez.</li>
+      <li>Si no se puede entregar, escríbenos: se reintenta con un enlace nuevo o se gestiona tu reembolso.</li></ul>
+      <p><b>¿Tu cuenta es de Venezuela?</b> Venezuela no está entre las regiones disponibles. <a href="https://wa.me/584245095002?text=Hola%20NEXORA%2C%20quiero%20un%20juego%20de%20Steam" target="_blank" rel="noopener">Escríbenos antes de pagar</a>.</p></div>
     <h2 id="ltitle">Populares en Steam</h2>
     <div class="st-grid" id="grid" aria-live="polite"></div>
     <p class="msg" id="lmsg"></p>
@@ -33,14 +39,21 @@
       <label class="st-ok"><input type="checkbox" id="ok"> <span>La región elegida es la de la cuenta que recibe. Si no coincide, el regalo falla.</span></label>
       <p class="msg" id="msg" aria-live="polite"></p>
       <button class="btn block" id="buy">Comprar</button>
-      <p class="st-note">No recibes un código ni un archivo: el juego llega como regalo dentro de Steam. Los cupones y NexoCoins no aplican.</p>
+      <p class="st-note">Los cupones y NexoCoins no aplican en Steam.</p>
     </form>
+    <div class="st-info"><h2>¿Cómo se entrega?</h2>
+      <ul><li><b>Es un regalo dentro de Steam.</b> No recibes código, enlace de descarga ni APK, y nunca te pediremos tu contraseña.</li>
+      <li>Después de confirmar tu pago, llega una <b>solicitud de amistad</b> a tu Steam. El regalo se envía cuando la aceptas.</li>
+      <li>La <b>región</b> que elijas debe ser la de tu cuenta de Steam, o la entrega falla.</li>
+      <li>Tu enlace de invitación vence a los 30 días y puede servir una sola vez.</li>
+      <li>Si no se puede entregar, escríbenos: se reintenta con un enlace nuevo o se gestiona tu reembolso.</li></ul>
+      <p><b>¿Tu cuenta es de Venezuela?</b> Venezuela no está entre las regiones disponibles. <a href="https://wa.me/584245095002?text=Hola%20NEXORA%2C%20quiero%20un%20juego%20de%20Steam" target="_blank" rel="noopener">Escríbenos antes de pagar</a>.</p></div>
   </section>
 </main>
-<script src="/js/supabase.js?v=70"></script>
-<script src="/js/countries.js?v=70"></script>
-<script src="/js/chrome.js?v=70"></script>
-<script src="/js/motion.js?v=70" defer></script>
-<script src="/js/steam.js?v=70"></script>
+<script src="/js/supabase.js?v=71"></script>
+<script src="/js/countries.js?v=71"></script>
+<script src="/js/chrome.js?v=71"></script>
+<script src="/js/motion.js?v=71" defer></script>
+<script src="/js/steam.js?v=71"></script>
 </body>
 </html>
