@@ -4,6 +4,23 @@
   function usd(n) { return '$' + Number(n).toFixed(2); }
   function el(tag, text, cls) { var e = document.createElement(tag); if (text) e.textContent = text; if (cls) e.className = cls; return e; }
   if (app) detail(); else list();
+  notice();
+
+  // Aviso de entrega: se abre al entrar en Steam; al aceptar queda como botón flotante y se puede volver a abrir.
+  function notice() {
+    var veil = $('#veil'), card = $('#ncard'), fab = $('#fab'), seen = false, busy = false;
+    try { seen = sessionStorage.getItem('nx_steam_aviso') === '1'; } catch (e) {}
+    function open() { card.classList.remove('go'); veil.hidden = false; fab.hidden = true; $('#nok').focus({ preventScroll: true }); card.scrollTop = 0; }
+    function close() {
+      if (busy) return; busy = true; card.classList.add('go');
+      try { sessionStorage.setItem('nx_steam_aviso', '1'); } catch (e) {}
+      setTimeout(function () { veil.hidden = true; fab.hidden = false; busy = false; }, 320);
+    }
+    $('#nok').addEventListener('click', close);
+    fab.addEventListener('click', open);
+    document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && !veil.hidden) close(); });
+    if (seen) fab.hidden = false; else open();
+  }
 
   function list() {
     var page = 1, term = '', t = null, seq = 0;

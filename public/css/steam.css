@@ -1,7 +1,15 @@
-.st-info{max-width:620px;margin:14px 0 18px;padding:14px 16px;background:var(--card);border:1px solid var(--acc);border-radius:16px;color:var(--tx2);font-size:.9rem}
-.st-info h2{margin:0 0 6px;font-size:1rem;color:var(--tx)}
-.st-info ul{margin:0 0 10px;padding-left:18px}.st-info li{margin:4px 0}
-.st-info b{color:var(--tx)}.st-info a{color:var(--hi);text-decoration:underline}
+.st-veil{position:fixed;inset:0;z-index:60;display:grid;place-items:center;padding:18px;background:rgba(2,5,10,.72);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px)}
+.st-veil[hidden],.st-fab[hidden]{display:none}
+.st-card{width:100%;max-width:460px;max-height:86vh;overflow:auto;padding:18px;background:var(--card);border:1px solid var(--acc);border-radius:20px;color:var(--tx2);font-size:.9rem;box-shadow:0 20px 60px rgba(0,0,0,.6);transition:transform .32s ease,opacity .32s ease;animation:st-in .25s ease}
+.st-card.go{transform:translate(42vw,42vh) scale(.08);opacity:0}
+.st-card h2{margin:0 0 8px;font-size:1.15rem;color:var(--tx)}
+.st-card ul{margin:0 0 10px;padding-left:18px}.st-card li{margin:6px 0}
+.st-card b{color:var(--tx)}.st-card a{color:var(--hi);text-decoration:underline}
+.st-card .btn{margin-top:6px}
+.st-fab{position:fixed;right:16px;bottom:calc(92px + env(safe-area-inset-bottom));z-index:45;width:54px;height:54px;border-radius:50%;border:2px solid var(--acc);background:var(--card2);color:var(--hi);font:800 1.6rem var(--font);cursor:pointer;box-shadow:0 8px 24px rgba(0,0,0,.55),0 0 16px rgba(59,139,255,.45)}
+@keyframes st-in{from{transform:scale(.92);opacity:0}}
+@media (min-width:900px){.st-fab{bottom:24px;right:24px}}
+@media (prefers-reduced-motion:reduce){.st-card{animation:none;transition:none}}
 .st-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:12px;margin:12px 0}
 .st-item{display:block;text-decoration:none;color:var(--tx);background:var(--card);border:1px solid var(--line2);border-radius:14px;overflow:hidden}
 .st-item img,.st-item .ph0{display:block;width:100%;aspect-ratio:2/3;object-fit:cover;background:var(--card2)}
