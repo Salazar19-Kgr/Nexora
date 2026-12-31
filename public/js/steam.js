@@ -6,6 +6,33 @@
   if (app) detail(); else list();
   notice();
 
+  function picker(sel, title) {
+    var btn = el('button', '', 'st-pick'); btn.type = 'button'; btn.setAttribute('aria-haspopup', 'dialog');
+    sel.hidden = true; sel.after(btn);
+    function parts(o) { var p = o.textContent.split(' — '); return [el('span', p[0]), el('b', p[1] || '')]; }
+    function sync() { var o = sel.options[sel.selectedIndex]; btn.replaceChildren.apply(btn, o ? parts(o) : []); }
+    btn.addEventListener('click', function (ev) {
+      ev.preventDefault();
+      var veil = el('div', '', 'st-veil st-sheetveil'), box = el('div', '', 'st-sheet'), list = el('div', '', 'st-opts'), on = null;
+      box.setAttribute('role', 'dialog'); box.setAttribute('aria-modal', 'true'); box.setAttribute('aria-label', title);
+      function close() { veil.remove(); document.removeEventListener('keydown', esc); btn.focus({ preventScroll: true }); }
+      function esc(e) { if (e.key === 'Escape') close(); }
+      Array.prototype.forEach.call(sel.options, function (o, i) {
+        if (o.value === '') return; // la frase "Elige…" no es una opción
+        var b = el('button', '', 'st-opt' + (i === sel.selectedIndex ? ' on' : '')); b.type = 'button';
+        b.append.apply(b, parts(o)); if (i === sel.selectedIndex) { on = b; b.setAttribute('aria-current', 'true'); }
+        b.addEventListener('click', function () { sel.selectedIndex = i; sel.dispatchEvent(new Event('change')); sync(); close(); });
+        list.append(b);
+      });
+      box.append(el('h2', title), list); veil.append(box); document.body.append(veil);
+      veil.addEventListener('click', function (e) { if (e.target === veil) close(); });
+      document.addEventListener('keydown', esc);
+      (on || list.firstChild).focus({ preventScroll: true }); if (on) on.scrollIntoView({ block: 'nearest' });
+    });
+    sel.addEventListener('change', sync);
+    return sync;
+  }
+
   // Aviso de entrega: se abre al entrar en Steam; al aceptar queda como botón flotante y se puede volver a abrir.
   function notice() {
     var veil = $('#veil'), card = $('#ncard'), fab = $('#fab'), seen = false, busy = false;
@@ -59,8 +86,11 @@
       var first = el('option', 'Elige tu región'); first.value = ''; $('#rg').append(first);
       edition().regions.forEach(function (r) { var o = el('option', r.label + ' — ' + usd(r.usd)); o.value = r.code; $('#rg').append(o); });
       $('#rg').value = keep; if ($('#rg').selectedIndex < 0) $('#rg').value = '';
-      price();
+      price(); sync();
     }
+    // Listas con la interfaz de Nexora: el <select> guarda el valor y en pantalla se ve un botón y un panel propios.
+    var pickers = [picker($('#ed'), 'Elige la edición'), picker($('#rg'), 'Elige tu región')];
+    function sync() { pickers.forEach(function (f) { f(); }); }
     function load() {
       return NXApi('/api/steam/games/' + app).then(function (d) {
         data = d; $('#gname').textContent = d.game.name;
