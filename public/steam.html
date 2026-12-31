@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#07121a">
+<title>Steam · NEXORA</title>
+<link rel="icon" href="/img/nexora-emblem.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/css/nexora.css?v=70">
+<link rel="stylesheet" href="/css/steam.css?v=70">
+</head>
+<body>
+<main class="wrap page">
+  <section id="list">
+    <div class="ph"><div><h1>Steam</h1><p>Juegos de Steam enviados como regalo a tu cuenta</p></div><a class="btn ghost sm" href="/pedidos">Mis pedidos</a></div>
+    <label class="search"><span class="sr">Buscar en Steam</span><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-search"/></svg><input id="q" type="search" placeholder="Nombre, enlace de la tienda o ID" autocomplete="off"></label>
+    <ol class="st-how"><li>Elige el juego y la región de tu cuenta</li><li>Pega tu enlace de invitación de amigo</li><li>Acepta la solicitud y llega tu regalo</li></ol>
+    <h2 id="ltitle">Populares en Steam</h2>
+    <div class="st-grid" id="grid" aria-live="polite"></div>
+    <p class="msg" id="lmsg"></p>
+    <button type="button" class="btn ghost block" id="more" hidden>Ver más juegos</button>
+  </section>
+  <section id="game" hidden>
+    <a class="btn ghost sm" href="/steam">← Volver</a>
+    <img id="hero" class="st-hero" alt="" hidden>
+    <h1 id="gname">Cargando…</h1>
+    <form class="card" id="form" hidden novalidate>
+      <label>Edición<select id="ed"></select></label>
+      <label>Región de la cuenta de Steam que recibe<select id="rg"></select></label>
+      <p class="st-price"><span>Precio</span><b id="price">—</b></p>
+      <label>Tu enlace de invitación de amigo<input id="inv" type="url" inputmode="url" placeholder="https://s.team/p/xxxx-xxxx/XXXXXXXX" autocomplete="off" maxlength="64"></label>
+      <p class="st-note">En Steam: Amigos → Agregar amigo → Crear enlace de invitación. Vence a los 30 días y puede servir una sola vez.</p>
+      <label class="st-ok"><input type="checkbox" id="ok"> <span>La región elegida es la de la cuenta que recibe. Si no coincide, el regalo falla.</span></label>
+      <p class="msg" id="msg" aria-live="polite"></p>
+      <button class="btn block" id="buy">Comprar</button>
+      <p class="st-note">No recibes un código ni un archivo: el juego llega como regalo dentro de Steam. Los cupones y NexoCoins no aplican.</p>
+    </form>
+  </section>
+</main>
+<script src="/js/supabase.js?v=70"></script>
+<script src="/js/countries.js?v=70"></script>
+<script src="/js/chrome.js?v=70"></script>
+<script src="/js/motion.js?v=70" defer></script>
+<script src="/js/steam.js?v=70"></script>
+</body>
+</html>

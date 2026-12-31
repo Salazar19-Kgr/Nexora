@@ -532,7 +532,12 @@ async function myOrder(env, request, id, ectx) {
     sb(env, `payment_proofs?order_id=eq.${id}&select=status,reject_reason,created_at,payment_methods(name)&order=created_at.desc&limit=1`, { service: true }),
   ]);
   const items = fr && fr[0] && Array.isArray(fr[0].delivery_items) ? fr[0].delivery_items : null;
-  return json({ ...rows[0], proof: proofs[0] || null, delivery_items: items });
+  let giftFailed = false;
+  if (rows[0].status === "delivering" && rows[0].products && rows[0].products.games && rows[0].products.games.slug === STEAM_SLUG) {
+    const f = await sb(env, `fulfillments?order_id=eq.${id}&select=status`, { service: true });
+    giftFailed = !!(f[0] && f[0].status === "failed");
+  }
+  return json({ ...rows[0], proof: proofs[0] || null, delivery_items: items, gift_failed: giftFailed });
 }
 
 function imageType(b) {

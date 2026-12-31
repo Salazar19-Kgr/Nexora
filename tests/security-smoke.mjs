@@ -1,10 +1,7 @@
 // Prueba de humo de seguridad con servidor simulado (no toca producción). Ejecutar: node tests/security-smoke.mjs
 import fs from 'node:fs'; import os from 'node:os'; import path from 'node:path'; import { fileURLToPath, pathToFileURL } from 'node:url';
 const here = path.dirname(fileURLToPath(import.meta.url));
-const tmp = path.join(os.tmpdir(), 'nexora-worker-' + process.pid + '.mjs');
-fs.copyFileSync(path.join(here, '..', 'src', 'worker.js'), tmp);
-const worker = (await import(pathToFileURL(tmp).href)).default;
-fs.unlinkSync(tmp);
+const worker = (await import(pathToFileURL(path.join(here, '..', 'src', 'worker.js')).href)).default;
 let pass=0,fails=0; const ok=(c,m)=>{c?pass++:(fails++,console.log('FALLA:',m));};
 const SUPA='https://x.supabase.co';
 const env={SUPABASE_URL:SUPA,SUPABASE_ANON_KEY:'a',SUPABASE_SERVICE_ROLE_KEY:'s',ASSETS:{fetch:()=>new Response('asset')}};

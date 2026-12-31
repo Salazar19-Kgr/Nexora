@@ -48,7 +48,7 @@
     var t = document.createElement('div'); t.className = 'st-txt';
     var b = document.createElement('b'); b.textContent = (g.name || 'Juego') + ' · ' + ((order.products && order.products.name) || 'Paquete') + (order.quantity > 1 ? ' ×' + order.quantity : '');
     var sm = document.createElement('small'); var pd = order.player_details || {};
-    sm.textContent = g.kind === 'giftcard' ? 'Gift Card · recibes un código' : 'ID ' + (pd.player_id || '—') + (pd.server ? ' · Servidor ' + pd.server : '');
+    sm.textContent = g.slug === 'steam' ? 'Regalo de Steam · Región ' + (pd.server || '—') : g.kind === 'giftcard' ? 'Gift Card · recibes un código' : 'ID ' + (pd.player_id || '—') + (pd.server ? ' · Servidor ' + pd.server : '');
     t.append(b, sm);
     var p = document.createElement('div'); p.className = 'st-tot';
     var tb = document.createElement('b'); tb.textContent = usd(order.amount_usd);
@@ -108,6 +108,11 @@
     }
     say('');
     if (st === 'awaiting_review') { status('clock', 'wait', 'Verificando tu pago', 'Recibimos tu comprobante. En cuanto confirmemos el pago, tu recarga se libera sola. Puedes cerrar esta página.', steps(1)); poll(); }
+    else if ((st === 'paid' || st === 'delivering') && steam()) {
+      if (order.gift_failed) status('back', 'bad', 'No se pudo entregar el regalo', 'Suele pasar si la región no coincide o el enlace venció. Escríbenos con un enlace nuevo o pide tu reembolso.', link('/ajustes#soporte', 'Ir a soporte'));
+      else status('check', 'ok work', 'Pago confirmado', 'Recibirás una solicitud de amistad en Steam. Acéptala para que te llegue el juego. Puedes cerrar esta página.', steps(2));
+      poll(); }
+    else if (st === 'completed' && steam()) { if (prev && prev !== 'completed') notify(); var sw = document.createElement('div'); sw.append(steps(4), link('/steam', 'Ver más juegos de Steam')); status('check', 'ok', '¡Regalo enviado!', 'Revisa tus regalos y tu biblioteca en Steam. Gracias por elegir NEXORA.', sw); }
     else if (st === 'paid' || st === 'delivering') { status('check', 'ok work', 'Pago confirmado', 'Estamos entregando tu recarga. Esta pantalla se actualiza sola.', steps(2)); poll(); }
     else if (st === 'completed' && order.delivery_items && order.delivery_items.length) {
       var wrap = document.createElement('div'), box = document.createElement('div'); box.className = 'gcodes';
@@ -126,7 +131,8 @@
     else if (st === 'disputed') status('clock', 'wait', 'Pedido en revisión', 'Estamos revisando este pedido con prioridad. Escríbenos si necesitas ayuda.', link('/ajustes#soporte', 'Ir a soporte'));
     else status('back', 'bad', 'Pedido cancelado', 'Este pedido fue rechazado o cancelado.', link('/juegos', 'Hacer otro pedido'));
   }
-  function poll() { var fast = order && (order.status === 'paid' || order.status === 'delivering'); timer = setTimeout(function () { load(false); }, fast ? 1200 : 3000); }
+  function steam() { return !!(order && order.products && order.products.games && order.products.games.slug === 'steam'); }
+  function poll() { var fast = order && (order.status === 'paid' || order.status === 'delivering'); timer = setTimeout(function () { load(false); }, fast ? (steam() ? 10000 : 1200) : 3000); }
   ['online','pageshow','focus'].forEach(function (ev) { addEventListener(ev, function () { if (order && order.status !== 'pending' && order.status !== 'completed') { clearTimeout(timer); load(false); } }); });
   document.addEventListener('visibilitychange', function () { if (!document.hidden && order && order.status !== 'pending' && order.status !== 'completed') { clearTimeout(timer); load(false); } });
 

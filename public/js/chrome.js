@@ -33,6 +33,7 @@
     chat: '<path d="M21 12a9 9 0 0 1-13.3 7.9L3 21l1.2-4.5A9 9 0 1 1 21 12z"/>',
     settings: '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 0 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 0 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 0 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 0 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/>',
     coin: '<circle cx="12" cy="12" r="9"/><path d="M9.5 16V8l5 8V8"/>',
+    disc: '<circle cx="12" cy="12" r="9"/><circle cx="14.5" cy="9.5" r="2.6"/><circle cx="8.5" cy="14.5" r="1.8"/><path d="M10 13.4l2.6-2.2M3.4 12.6l3.5 1.4"/>',
     list: '<path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/>',
     wallet: '<path d="M3 7a2 2 0 0 1 2-2h13v4"/><path d="M3 7v11a2 2 0 0 0 2 2h15a1 1 0 0 0 1-1v-9a1 1 0 0 0-1-1H5a2 2 0 0 1-2-2z"/><path d="M16 14h.01"/>',
     logout: '<path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9"/>'
@@ -58,7 +59,7 @@
     '<a href="/"' + on('/') + '>' + ic('home') + 'Inicio</a>' +
     '<a href="/juegos"' + ((path === '/juegos' || path === '/juego' || path === '/pago') ? ' class="on"' : '') + '>' + ic('gamepad') + 'Juegos</a>' +
     '<a href="/giftcards"' + ((path === '/giftcards') ? ' class="on"' : '') + '>' + ic('gift') + 'Gift Cards</a>' +
-    '<a id="navord" href="/pedidos"' + on('/pedidos') + '>' + ic('list') + 'Pedidos</a>' +
+    '<a id="navord" href="/steam"' + on('/steam') + '>' + ic('disc') + 'Steam</a>' +
     '<a id="navacct" href="/login"' + ((path === '/cuenta' || path === '/ajustes') ? ' class="on"' : '') + '>' + ic('user') + 'Mi cuenta</a></nav>' +
     '<div class="actions"><a id="bell" class="circ bell" href="/pedidos" aria-label="Mis pedidos en curso" hidden>' + ic('bell') + '<b class="cnt" hidden></b></a><a id="userbtn" class="circ" href="/login" aria-label="Iniciar sesión">' + ic('user') + '</a></div></div></header>';
 
@@ -66,7 +67,7 @@
     '<a href="/"' + on('/') + '>' + ic('home') + '<span>Inicio</span></a>' +
     '<a href="/juegos"' + ((path === '/juegos' || path === '/juego' || path === '/pago') ? ' class="on"' : '') + '>' + ic('gamepad') + '<span>Juegos</span></a>' +
     '<a id="tabgift" href="/giftcards"' + ((path === '/giftcards') ? ' class="on"' : '') + '>' + ic('gift') + '<span>Gift Cards</span></a>' +
-    '<a id="tabord" href="/pedidos"' + on('/pedidos') + '>' + ic('list') + '<span>Pedidos</span></a>' +
+    '<a id="tabord" href="/steam"' + on('/steam') + '>' + ic('disc') + '<span>Steam</span></a>' +
     '<a id="tabacct" href="/login" class="' + ((path === '/login' || path === '/registro' || path === '/cuenta' || path === '/ajustes') ? 'on' : '') + '">' + ic('user') + '<span>Cuenta</span></a></nav>';
 
   var footer = '<footer class="foot"><div class="wrap">' +
