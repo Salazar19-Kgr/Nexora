@@ -24,7 +24,7 @@
   window.addEventListener('load', queue);
   function reveal(root) {
     var n = 0;
-    (root || document).querySelectorAll('.sec-h2,.promo2,.perks,.bcard,.cat:not(.sk),.nx-card,.stat,.card').forEach(function (e) {
+    (root || document).querySelectorAll('.sec-h2,.promo2,.perks,.bcard,.cat:not(.sk),.tiles .tile:not(.skel),.nx-card,.stat,.card').forEach(function (e) {
       if (e.dataset.rv || e.closest('.tabbar,.nxhead,dialog')) return;
       e.dataset.rv = (n++ % 2 ? 'r' : 'l');
       if (reduce || still || e.closest('.acct')) return;

@@ -338,3 +338,14 @@ body[data-view]:not([data-view=resumen]):not([data-view=menu]) .panel .ph .badge
 .nxsw{flex:none;width:52px;height:30px;padding:0;border:0;border-radius:99px;background:#333844;position:relative;cursor:pointer;transition:background .2s}
 .nxsw::after{content:"";position:absolute;top:3px;left:3px;width:24px;height:24px;border-radius:50%;background:#fff;transition:transform .2s}
 .nxsw[aria-checked="true"]{background:#35d399}.nxsw[aria-checked="true"]::after{transform:translateX(22px)}
+
+/* Juegos y Gift Cards: entran desde los bordes, como las categorías de Inicio. */
+.tiles .tile.rv{transition:opacity .7s var(--ease),transform .8s var(--ease)}
+.tiles .tile.rv:nth-child(3n+2){transition-delay:.07s}.tiles .tile.rv:nth-child(3n){transition-delay:.14s}
+/* Menú de cuenta sin tarjeta ni líneas. */
+.acct .side,:root:not([data-theme=navidad]) .acct .side{background:none;border:0;box-shadow:none;padding:0}
+.acct .side .who{border:0;padding:2px 4px 6px;margin-bottom:6px}
+.acct .side nav,:root:not([data-theme=navidad]) .acct .side nav{background:none;border:0;border-radius:0;gap:4px;margin:0}
+.acct .side nav a,.acct .side nav button{border:0!important;border-radius:16px;padding:9px 6px}
+:root[data-theme=navidad] .acct .side nav .ic{box-sizing:content-box;padding:8px}
+.acct .side nav button .ic{box-sizing:content-box;padding:8px;border-radius:12px;background:rgba(255,95,95,.14)}

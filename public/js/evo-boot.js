@@ -4,5 +4,5 @@
   var ACTIVO = true, m = /[?&]clasico=([01])/.exec(location.search), clasico = false;
   try { if (m) localStorage.setItem('nx_clasico', m[1]); clasico = localStorage.getItem('nx_clasico') === '1'; } catch (e) { clasico = !!m && m[1] === '1'; }
   if (!ACTIVO || clasico) return;
-  document.write('<link rel="stylesheet" href="/css/evo.css?v=75"><script src="/js/evo.js?v=75"><\/script>');
+  document.write('<link rel="stylesheet" href="/css/evo.css?v=76"><script src="/js/evo.js?v=76"><\/script>');
 })();
