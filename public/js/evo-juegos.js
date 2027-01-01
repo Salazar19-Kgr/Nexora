@@ -34,7 +34,7 @@
         var d = i - pos; d = ((d % n) + n + n / 2) % n - n / 2;
         var a = Math.abs(d);
         c.style.visibility = a > 2.6 ? 'hidden' : 'visible';
-        c.style.transform = 'translateX(' + d * 118 + 'px) translateZ(' + -a * 150 + 'px) rotateY(' + -Math.max(-1, Math.min(1, d)) * 48 + 'deg)';
+        c.style.transform = 'translateX(' + d * 82 + 'px) translateZ(' + -a * 100 + 'px) rotateY(' + -Math.max(-1, Math.min(1, d)) * 48 + 'deg)';
         c.style.opacity = Math.max(0, 1 - a * .34); c.style.zIndex = 50 - Math.round(a * 10);
         c.classList.toggle('on', a < .5);
       });
@@ -42,10 +42,10 @@
       if (k !== cur) { cur = k; decode(cards[k].dataset.n); go.href = cards[k].dataset.h; dots.textContent = (k + 1) + ' / ' + n; }
     }
     st.addEventListener('pointerdown', function (e) { if (e.target === go) return; drag = { x: e.clientX, p: pos, t: performance.now() }; moved = 0; st.setPointerCapture(e.pointerId); e.stopPropagation(); });
-    st.addEventListener('pointermove', function (e) { if (!drag) return; moved = e.clientX - drag.x; pos = target = drag.p - moved / 118; });
+    st.addEventListener('pointermove', function (e) { if (!drag) return; moved = e.clientX - drag.x; pos = target = drag.p - moved / 82; });
     st.addEventListener('pointerup', function (e) {
       if (!drag) return; var v = moved / Math.max(1, performance.now() - drag.t);
-      if (Math.abs(moved) < 8) { var r = st.getBoundingClientRect(), dx = e.clientX - r.left - r.width / 2; if (Math.abs(dx) < 80) { if (cards[cur]) location.href = cards[cur].dataset.h; } else target = Math.round(pos) + (dx > 0 ? 1 : -1); }
+      if (Math.abs(moved) < 8) { var r = st.getBoundingClientRect(), dx = e.clientX - r.left - r.width / 2; if (Math.abs(dx) < 58) { if (cards[cur]) location.href = cards[cur].dataset.h; } else target = Math.round(pos) + (dx > 0 ? 1 : -1); }
       else target = Math.round(pos - v * 2.2);
       drag = null;
     });
@@ -58,13 +58,13 @@
       place();
       if (cv.clientWidth !== W) { W = cv.width = cv.clientWidth; H = cv.height = cv.clientHeight; }
       if (!reduce && W) {
-        x.clearRect(0, 0, W, H); var cx = W / 2, fy = H * .68;
+        x.clearRect(0, 0, W, H); var cx = W / 2, fy = H * .6;
         x.strokeStyle = col; x.fillStyle = col;
         var beam = x.createLinearGradient(0, 0, 0, fy); beam.addColorStop(0, 'transparent'); beam.addColorStop(1, col);
-        x.globalAlpha = .2; x.fillStyle = beam; x.beginPath(); x.moveTo(cx - 40, 0); x.lineTo(cx + 40, 0); x.lineTo(cx + 120, fy); x.lineTo(cx - 120, fy); x.fill();
+        x.globalAlpha = .2; x.fillStyle = beam; x.beginPath(); x.moveTo(cx - 26, 0); x.lineTo(cx + 26, 0); x.lineTo(cx + 80, fy); x.lineTo(cx - 80, fy); x.fill();
         for (var r = 0; r < 3; r++) {
           x.globalAlpha = .8 - r * .22; x.lineWidth = 3 - r; x.setLineDash([30 + r * 14, 14]); x.lineDashOffset = (r % 2 ? 1 : -1) * t / (28 + r * 10);
-          x.beginPath(); x.ellipse(cx, fy, 112 + r * 34, 24 + r * 9, 0, 0, 7); x.stroke();
+          x.beginPath(); x.ellipse(cx, fy, 74 + r * 22, 13 + r * 5, 0, 0, 7); x.stroke();
         }
         x.setLineDash([]); x.fillStyle = col;
         parts.forEach(function (p) { var y = (p[1] - t / 9000 * p[2]) % 1; if (y < 0) y += 1; x.globalAlpha = y * .8; x.fillRect(p[0] * W, y * fy + 20, 2, 2 + p[2] * 6); });

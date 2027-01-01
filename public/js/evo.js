@@ -12,7 +12,7 @@
   // Pantalla de carga propia de cada sección (canvas, ~1,1 s, se salta al tocar).
   function loader() {
     // Nunca al entrar a Nexora: solo al pasar de una sección a otra.
-    if (reduce || SEC === 'inicio' || document.referrer.indexOf(location.origin) !== 0) return;
+    if (reduce || SEC === 'inicio' || SEC === 'juegos' || document.referrer.indexOf(location.origin) !== 0) return;
     var c = el('canvas', 'ev-load'), x = c.getContext('2d'), W = c.width = innerWidth, H = c.height = innerHeight, cx = W / 2, cy = H / 2, T = 1150, t0 = 0, done = false;
     var col = { inicio: '#3b9dff', juegos: '#ff7a1a', gift: '#ffc94d', steam: '#5fd8ff', cuenta: '#2fe0c4' }[SEC];
     var label = { inicio: 'INICIANDO NEXORA', juegos: 'FIJANDO OBJETIVO', gift: 'ABRIENDO BOTÍN', steam: 'ESCANEANDO BIBLIOTECA', cuenta: 'IDENTIFICANDO JUGADOR' }[SEC];
