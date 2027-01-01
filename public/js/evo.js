@@ -7,16 +7,56 @@
   root.dataset.sec = SEC;
   try { var prev = sessionStorage.getItem('ev_i'); if (prev !== null && ORDER[SEC] < Number(prev)) root.dataset.dir = 'back'; sessionStorage.setItem('ev_i', ORDER[SEC]); } catch (e) {}
   var reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
-  var TXT = { inicio: ['Entra al juego', 'Recarga sin límites'], juegos: ['Elige tu arena', 'Recarga y domina'], gift: ['Abre tu premio', 'Regala diversión'], steam: ['Tu sala de juegos', 'Regalos Steam'], cuenta: ['Perfil de jugador', 'Sube de nivel'] };
   function el(t, c) { var e = document.createElement(t); if (c) e.className = c; return e; }
 
-  function band(main) {
-    var t = TXT[SEC]; if (!t) return;
-    var b = el('div', 'ev-band'); b.setAttribute('aria-hidden', 'true');
-    ['a', 'b'].forEach(function (c, i) { var d = el('div', c); d.textContent = new Array(9).join(t[i] + ' • '); var w = el('p'); w.append(d); b.append(w); });
-    main.prepend(b);
+  // Pantalla de carga propia de cada sección (canvas, ~1,1 s, se salta al tocar).
+  function loader() {
+    // Nunca al entrar a Nexora: solo al pasar de una sección a otra.
+    if (reduce || SEC === 'inicio' || document.referrer.indexOf(location.origin) !== 0) return;
+    var c = el('canvas', 'ev-load'), x = c.getContext('2d'), W = c.width = innerWidth, H = c.height = innerHeight, cx = W / 2, cy = H / 2, T = 1150, t0 = 0, done = false;
+    var col = { inicio: '#3b9dff', juegos: '#ff7a1a', gift: '#ffc94d', steam: '#5fd8ff', cuenta: '#2fe0c4' }[SEC];
+    var label = { inicio: 'INICIANDO NEXORA', juegos: 'FIJANDO OBJETIVO', gift: 'ABRIENDO BOTÍN', steam: 'ESCANEANDO BIBLIOTECA', cuenta: 'IDENTIFICANDO JUGADOR' }[SEC];
+    root.append(c);
+    function end() { if (done) return; done = true; c.classList.add('ev-out'); setTimeout(function () { c.remove(); }, 450); }
+    c.addEventListener('click', end); setTimeout(end, T + 600);
+    function poly(r, n, rot) { x.beginPath(); for (var i = 0; i <= n; i++) { var a = rot + i * 6.2832 / n; x[i ? 'lineTo' : 'moveTo'](cx + r * Math.cos(a), cy + r * Math.sin(a)); } x.stroke(); }
+    var art = {
+      inicio: function (k, t) { for (var i = 0; i < 4; i++) { x.globalAlpha = Math.min(1, k * 4 - i * .5); poly(40 + i * 26 + (1 - k) * 260, 6, t / (500 + i * 200) * (i % 2 ? -1 : 1)); } x.globalAlpha = 1; x.font = '900 46px system-ui'; x.fillStyle = '#fff'; x.fillText('N', cx, cy + 16); },
+      juegos: function (k, t) { var r = 70 + (1 - k) * 220; x.beginPath(); x.arc(cx, cy, r, 0, 7); x.stroke(); for (var i = 0; i < 4; i++) { var a = i * 1.5708 + (1 - k) * 4; x.beginPath(); x.moveTo(cx + (r - 24) * Math.cos(a), cy + (r - 24) * Math.sin(a)); x.lineTo(cx + (r + 24) * Math.cos(a), cy + (r + 24) * Math.sin(a)); x.stroke(); } x.fillStyle = col; if (k > .65) { x.globalAlpha = .9; for (var j = 0; j < 7; j++) x.fillRect(Math.random() * W - 40, Math.random() * H, 40 + Math.random() * 180, 2 + Math.random() * 9); x.globalAlpha = 1; } },
+      gift: function (k, t) { var s = 46, o = Math.max(0, k - .6) * 2.5, sh = k < .6 ? Math.sin(t / 22) * k * 9 : 0; x.strokeRect(cx - s + sh, cy - s / 2, s * 2, s * 1.4); x.strokeRect(cx - s - 8 + sh, cy - s / 2 - 22 - o * 90, s * 2 + 16, 22); for (var i = 0; i < 46 * o; i++) { var a = i * 2.39996, d = o * (60 + (i % 7) * 34); x.fillStyle = i % 3 ? col : '#fff'; x.fillRect(cx + d * Math.cos(a), cy + d * Math.sin(a), 4, 4); } },
+      steam: function (k, t) { for (var i = 1; i < 5; i++) { x.globalAlpha = .35; x.beginPath(); x.arc(cx, cy, i * 36, 0, 7); x.stroke(); } var a = t / 130; for (var j = 0; j < 26; j++) { x.globalAlpha = (26 - j) / 40; x.beginPath(); x.moveTo(cx, cy); x.arc(cx, cy, 144, a - j * .05 - .05, a - j * .05); x.fillStyle = col; x.fill(); } x.globalAlpha = 1; x.fillStyle = '#fff'; [[50, -60], [-80, 20], [30, 90], [-40, -100], [100, 40]].slice(0, Math.ceil(k * 5)).forEach(function (p) { x.fillRect(cx + p[0], cy + p[1], 7, 7); }); },
+      cuenta: function (k, t) { for (var i = 0; i < 6; i++) { x.beginPath(); x.arc(cx, cy + 14, 14 + i * 13, 3.5 - (i % 2) * .3, 3.5 - (i % 2) * .3 + 5 * Math.min(1, k * 2 - i * .1)); x.stroke(); } var y = cy - 100 + ((t / 3) % 220); x.fillStyle = col; x.globalAlpha = .85; x.fillRect(cx - 115, y, 230, 3); x.globalAlpha = .14; x.fillRect(cx - 115, y - 40, 230, 40); x.globalAlpha = 1; [[-1, -1], [1, -1], [1, 1], [-1, 1]].forEach(function (q) { x.beginPath(); x.moveTo(cx + q[0] * 115, cy + q[1] * 80); x.lineTo(cx + q[0] * 115, cy + q[1] * 112); x.lineTo(cx + q[0] * 83, cy + q[1] * 112); x.stroke(); }); }
+    };
+    (function draw(now) {
+      if (done) return; if (!t0) t0 = now || 0;
+      var t = (now || 0) - t0, k = Math.min(1, t / T), e = 1 - Math.pow(1 - k, 3);
+      x.fillStyle = '#03060c'; x.fillRect(0, 0, W, H);
+      x.strokeStyle = col; x.globalAlpha = .1; x.lineWidth = 1; for (var gy = (t / 18) % 32; gy < H; gy += 32) { x.beginPath(); x.moveTo(0, gy); x.lineTo(W, gy); x.stroke(); }
+      x.globalAlpha = 1; x.lineWidth = 3; x.textAlign = 'center'; x.shadowColor = col; x.shadowBlur = 16;
+      art[SEC](e, t);
+      x.shadowBlur = 0; x.font = '700 13px ui-monospace,monospace'; x.fillStyle = '#fff'; x.fillText(label + '  ' + Math.round(k * 100) + '%', cx, cy + 200);
+      for (var i = 0; i < 24; i++) { x.fillStyle = i < k * 24 ? col : '#17223a'; x.fillRect(cx - 120 + i * 10, cy + 218, 7, 10); }
+      if (k >= 1) return end(); requestAnimationFrame(draw);
+    })();
   }
+  // Toques: chispas donde se pulsa, e inclinación 3D de la tarjeta.
+  function touchfx() {
+    if (reduce) return;
+    var SEL = '.tile,.cat,.bcard,.st-item,.stat,.btn,.cta,.fchips button,.tabbar a,.side a';
+    document.addEventListener('pointerdown', function (e) {
+      for (var i = 0; i < 12; i++) {
+        var p = el('i', 'ev-spark'), a = i * .5236, d = 30 + Math.random() * 38; p.style.left = e.clientX + 'px'; p.style.top = e.clientY + 'px';
+        p.style.setProperty('--x', (Math.cos(a) * d).toFixed(0) + 'px'); p.style.setProperty('--y', (Math.sin(a) * d).toFixed(0) + 'px'); p.style.setProperty('--r', (i * 30) + 'deg');
+        document.body.append(p); setTimeout(p.remove.bind(p), 550);
+      }
+      var t = e.target.closest(SEL); if (!t || t.closest('.tabbar,.ev-rail')) return;
+      var r = t.getBoundingClientRect(), dx = (e.clientX - r.left) / r.width - .5, dy = (e.clientY - r.top) / r.height - .5;
+      t.animate([{ transform: 'perspective(500px) rotateX(0) rotateY(0)' }, { transform: 'perspective(500px) rotateX(' + (-dy * 22) + 'deg) rotateY(' + (dx * 22) + 'deg) scale(.95)' }, { transform: 'perspective(500px) rotateX(0) rotateY(0)' }], { duration: 420, easing: 'cubic-bezier(.16,1,.3,1)' });
+    }, { passive: true });
+  }
+  loader();
   function rail(main) {
+    if (location.pathname.indexOf('/juegos') === 0) return;
     var tiles = main.querySelector('#tiles'); if (!tiles) return;
     var r = el('div', 'ev-rail'); r.setAttribute('aria-label', 'Destacados');
     function focus() { var mid = r.scrollLeft + r.clientWidth / 2; Array.prototype.forEach.call(r.children, function (c) { var d = (c.offsetLeft + c.offsetWidth / 2 - mid) / r.clientWidth; c.style.transform = 'rotateY(' + (-d * 42).toFixed(1) + 'deg) scale(' + Math.max(.74, 1.14 - Math.abs(d) * .6).toFixed(3) + ')'; c.style.opacity = Math.max(.45, 1 - Math.abs(d) * .7); }); }
@@ -72,6 +112,6 @@
   }
   document.addEventListener('DOMContentLoaded', function () {
     var main = document.querySelector('main'); if (!main) return;
-    band(main); rail(main); reveals(main); particles(); nav(); swipe();
+    rail(main); reveals(main); particles(); nav(); swipe(); touchfx();
   });
 })();
