@@ -349,3 +349,13 @@ body[data-view]:not([data-view=resumen]):not([data-view=menu]) .panel .ph .badge
 .acct .side nav a,.acct .side nav button{border:0!important;border-radius:16px;padding:9px 6px}
 :root[data-theme=navidad] .acct .side nav .ic{box-sizing:content-box;padding:8px}
 .acct .side nav button .ic{box-sizing:content-box;padding:8px;border-radius:12px;background:rgba(255,95,95,.14)}
+
+/* Rango y valoración */
+.rk{margin:2px 4px 12px}.rk-top{display:flex;gap:12px;align-items:center}.rk-top svg{width:46px;height:46px;flex:none;filter:drop-shadow(0 0 8px var(--m))}
+.rk strong{display:block;color:var(--m);font-size:1.1rem}.rk small{display:block;color:var(--tx2);font-size:.76rem}
+.rk-bar{height:9px;border-radius:9px;background:rgba(255,255,255,.08);overflow:hidden;margin:10px 0 7px}.rk-bar i{display:block;height:100%;background:var(--m);border-radius:9px}
+.rk-chest{width:100%;margin-top:10px;padding:11px;border:0;border-radius:14px;font-weight:800;color:#0a0f1c;background:var(--m);cursor:pointer}
+.rk-msg{margin:6px 0 0;font-weight:700;text-align:center}.rk-msg:empty{display:none}
+.vl{margin:18px auto;max-width:420px;text-align:center;display:grid;gap:10px}
+.vl-stars{display:flex;justify-content:center;gap:4px}.vl-stars button{font-size:2.3rem;line-height:1;padding:4px;background:none;border:0;color:#3a4150;cursor:pointer}.vl-stars button.on{color:#f2c14e}
+.vl textarea{width:100%;min-height:70px;padding:12px;border-radius:14px;border:1px solid var(--line);background:rgba(0,0,0,.3);color:inherit;font:inherit;resize:vertical}

@@ -4,6 +4,7 @@
 // Regla del panel: los botones ocultos NO protegen nada. Cada acción se valida aquí, por rol.
 
 import { kryptonAuth } from "./krypton.js";
+import { rankApi } from "./rank.js";
 import { steamApi, STEAM_SLUG } from "./steam.js";
 
 class HttpError extends Error {
@@ -1651,6 +1652,7 @@ async function health(env) {
 //  (sin eso, los pedidos quedan en "manual" y nunca se gasta saldo del proveedor).
 // ======================================================================
 const gdConfigured = (env) => !!env.G2BULK_API_KEY;
+const rank = () => rankApi({ json, bad, sb, rpc, needUser, readBody, limit });
 const steam = () => steamApi({ json, bad, sb, rpc, gd, gdConfigured, gdLive, needUser, readBody, limit, dbHit, assertOpen, clientIp, upsertPriceRows, ZONES, fset });
 // Real por defecto en cuanto existe G2BULK_API_KEY. Solo se pausa con PROVIDER_LIVE=0 (interruptor de emergencia).
 const gdLive = (env) => gdConfigured(env) && String(env.PROVIDER_LIVE || "") !== "0";
@@ -2311,6 +2313,10 @@ export default {
       if (p === "/api/maintenance/login" && m === "POST") return await maintLogin(env, request);
       if (p === "/api/username" && m === "GET") return await usernameAvailable(env, url, request);
       if (p === "/api/me" && m === "GET") return await me(env, request);
+      if (p === "/api/rank" && m === "GET") return await rank().info(env, request);
+      if (p === "/api/rank/claim" && m === "POST") return await rank().claim(env, request);
+      if (p === "/api/review" && m === "GET") return await rank().review(env, request, url);
+      if (p === "/api/review" && m === "POST") return await rank().rate(env, request);
       if (p === "/api/avatar" && m === "POST") return await avatarSave(env, request);
       if (p === "/api/avatar" && m === "DELETE") return await avatarRemove(env, request);
       if (p === "/api/avatar/frame" && m === "POST") return await avatarFrame(env, request);
