@@ -351,10 +351,10 @@ body[data-view]:not([data-view=resumen]):not([data-view=menu]) .panel .ph .badge
 .acct .side nav button .ic{box-sizing:content-box;padding:8px;border-radius:12px;background:rgba(255,95,95,.14)}
 
 /* Rango y valoración */
-.rk{margin:2px 4px 12px}.rk-top{display:flex;gap:12px;align-items:center}.rk-top svg{width:46px;height:46px;flex:none;filter:drop-shadow(0 0 8px var(--m))}
-.rk strong{display:block;color:var(--m);font-size:1.1rem}.rk small{display:block;color:var(--tx2);font-size:.76rem}
-.rk-bar{height:9px;border-radius:9px;background:rgba(255,255,255,.08);overflow:hidden;margin:10px 0 7px}.rk-bar i{display:block;height:100%;background:var(--m);border-radius:9px}
-.rk-chest{width:100%;margin-top:10px;padding:11px;border:0;border-radius:14px;font-weight:800;color:#0a0f1c;background:var(--m);cursor:pointer}
+.rk{display:block;margin:2px 4px 14px;color:inherit;text-decoration:none}.rk-top{display:flex;gap:14px;align-items:center}.rk-top .rk-em{width:96px;height:96px;flex:none}
+.rk strong{display:block;color:var(--l);font-size:1.45rem;line-height:1.2}.rk small{display:block;color:var(--tx2);font-size:.76rem}
+.rk-bar{height:9px;border-radius:9px;background:rgba(255,255,255,.08);overflow:hidden;margin:10px 0 7px}.rk-bar i{display:block;height:100%;border-radius:9px;background:linear-gradient(90deg,var(--m),var(--l))}
+.rk-all{display:block;text-align:center;margin-top:8px;color:var(--l);font-weight:700}.rk .rk-tw{display:none}
 .rk-msg{margin:6px 0 0;font-weight:700;text-align:center}.rk-msg:empty{display:none}
 .vl{margin:18px auto;max-width:420px;text-align:center;display:grid;gap:10px}
 .vl-stars{display:flex;justify-content:center;gap:4px}.vl-stars button{font-size:2.3rem;line-height:1;padding:4px;background:none;border:0;color:#3a4150;cursor:pointer}.vl-stars button.on{color:#f2c14e}

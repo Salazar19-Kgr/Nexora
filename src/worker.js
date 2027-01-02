@@ -2314,7 +2314,6 @@ export default {
       if (p === "/api/username" && m === "GET") return await usernameAvailable(env, url, request);
       if (p === "/api/me" && m === "GET") return await me(env, request);
       if (p === "/api/rank" && m === "GET") return await rank().info(env, request);
-      if (p === "/api/rank/claim" && m === "POST") return await rank().claim(env, request);
       if (p === "/api/review" && m === "GET") return await rank().review(env, request, url);
       if (p === "/api/review" && m === "POST") return await rank().rate(env, request);
       if (p === "/api/avatar" && m === "POST") return await avatarSave(env, request);

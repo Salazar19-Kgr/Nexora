@@ -2,7 +2,7 @@
 // Sin pantallas de carga, carruseles ni animaciones de entrada.
 (function () {
   var root = document.documentElement, path = location.pathname.replace(/\.html$/, '');
-  var SEC = /^\/(juegos|juego|pago)$/.test(path) ? 'juegos' : path === '/giftcards' ? 'gift' : path === '/steam' ? 'steam' : /^\/(cuenta|ajustes|pedidos|login|registro)$/.test(path) ? 'cuenta' : 'inicio';
+  var SEC = /^\/(juegos|juego|pago)$/.test(path) ? 'juegos' : path === '/giftcards' ? 'gift' : path === '/steam' ? 'steam' : /^\/(cuenta|rangos|ajustes|pedidos|login|registro)$/.test(path) ? 'cuenta' : 'inicio';
   root.dataset.sec = SEC;
   var reduce = matchMedia('(prefers-reduced-motion:reduce)').matches;
   function el(t) { return document.createElement(t); }

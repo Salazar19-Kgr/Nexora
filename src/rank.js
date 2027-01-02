@@ -14,11 +14,6 @@ export function rankApi({ json, bad, sb, rpc, needUser, readBody, limit }) {
       const user = await needUser(env, request);
       return json(await rpc(env, "rank_info", { p_user: user.id }));
     },
-    async claim(env, request) {
-      const user = await needUser(env, request);
-      limit(`rank:${user.id}`, 5, 60000);
-      return json(await rpc(env, "rank_claim", { p_user: user.id }));
-    },
     async review(env, request, url) {
       const user = await needUser(env, request);
       const o = await order(env, user, url.searchParams.get("order"));
