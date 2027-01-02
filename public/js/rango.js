@@ -5,13 +5,13 @@
   NX.ready.then(function (o) {
     if (!o.session) return;
     NXApi('/api/rank', null, o.session.access_token).then(function (d) {
-      var K = NXRank, i = K.index(d.exp), c = K.R[i], nx = K.R[i + 1], box = el('a', 'rk'), top = el('div', 'rk-top'), t = el('div'), bar = el('div', 'rk-bar'), fill = el('i');
-      box.href = '/rangos'; box.style.setProperty('--m', c[3]); box.style.setProperty('--l', c[2]);
-      t.append(el('small', '', 'TU RANGO'), el('strong', '', d.name), el('small', '', K.money(d.exp) + ' recargados · ' + d.exp + ' EXP'));
-      top.append(K.emblem(i), t);
+      var K = NXRank, i = K.index(d.exp), c = K.R[i], badge = el('a', 'rk-badge'), box = el('a', 'rk'), head = el('p'), left = el('strong', '', d.name), bar = el('div', 'rk-bar'), fill = el('i');
+      side.style.setProperty('--m', c[3]); side.style.setProperty('--l', c[2]);
+      badge.href = box.href = '/rangos'; badge.setAttribute('aria-label', 'Rango ' + d.name); badge.append(K.emblem(i));
+      left.append(el('span', '', '›')); head.append(left, el('small', '', d.next_name ? 'Faltan ' + K.money(d.next_need - d.exp) + ' para ' + d.next_name : 'Rango máximo'));
       fill.style.width = d.next_name ? Math.max(3, (d.exp - d.need) / (d.next_need - d.need) * 100) + '%' : '100%'; bar.append(fill);
-      box.append(top, bar, el('small', 'rk-note', d.next_name ? 'Recarga ' + K.money(d.next_need - d.exp) + ' más para subir a ' + (nx ? nx[0] : d.next_name) + '.' : 'Alcanzaste el rango máximo.'), el('span', 'rk-all', 'Ver todos los rangos ›'));
-      who.after(box);
+      box.append(head, bar);
+      who.append(badge); who.classList.add('ranked'); who.after(box);
     }).catch(function () {});
   });
 })();
